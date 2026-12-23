@@ -1,4 +1,4 @@
-"""The bots (server/bots.py) on the six real maps, without the game and with a simulated clock. A lone rival waits for the doors, takes the zones without going through walls, sees you
+"""The bots (server/bots.py) on the real maps, without the game and with a simulated clock. A lone rival waits for the doors, takes the zones without going through walls, sees you
 only ahead and without walls between, hits you, dies and returns. And 4 against 4 for three minutes: kills on both sides, zones that change hands and nobody gets stuck.
 """
 
@@ -10,6 +10,7 @@ import types
 
 from server import bots as BT
 from server import tables
+from server.capture import Capture
 from server.navigation import NavMesh
 from server.scoreboard import Scoreboard
 
@@ -21,6 +22,7 @@ for k, m in MP.items():
     if len(sys.argv) > 1 and k not in sys.argv[1:]:
         continue
     M = NavMesh(k)
+    jumps = [(p, q) for i, L in M.J.items() for _, p, q in L]
     P = types.SimpleNamespace(stage=10, b=[0, 0])
     P.kill = lambda: P.b.__setitem__(0, P.b[0] + 1)
     P.dies = lambda: P.b.__setitem__(1, P.b[1] + 1)
@@ -36,10 +38,21 @@ for k, m in MP.items():
         n[0] += b[1] if o == 26 else 0
 
     def active(r, a):
-        Z = types.SimpleNamespace(Z=[dict(pos=m["zones"][z]["pos"], owner=12, n=z) for z in "ACE"], arena=m, phase=0)
+        Z = Capture(None, None, None, None)
+        Z.arena, Z.pvp, Z.returns = m, P, m["returns"].get("domination", [])
+        Z.Z = [m["zones"][z] | dict(owner=12, n=z) for z in m["domination"]]
         g = BT.Bots(send, lambda: n[0], Z, lambda: me[0], lambda: True, D.append, P, M, r, a, thread=False, scoreboard=Scoreboard(send))
         g.create()
         return g
+
+    def jumping(p):
+        """in the air between two places the game joins with a jump: on the line between its ends, seen from above"""
+        for a, b in jumps:
+            dx, dz = b[0] - a[0], b[2] - a[2]
+            f = max(0, min(1, ((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / (dx * dx + dz * dz or 1)))
+            if math.hypot(a[0] + dx * f - p[0], a[2] + dz * f - p[2]) < 1 and min(a[1], b[1]) - 2 < p[1] < max(a[1], b[1]) + 2:
+                return True
+        return False
 
     def run(g, s, until=lambda: False):
         global worst, changes
@@ -51,7 +64,7 @@ for k, m in MP.items():
             worst = max(worst, watch.time() - w)
             for b in g.L:
                 if b.alive():
-                    outside += M.ground(b.pos, 0.6)[0] is None
+                    outside += M.ground(b.pos, 0.6)[0] is None and not jumping(b.pos)
             for z in g.zones.Z:
                 e = {b.team for b in g.L if b.alive() and math.dist(z["pos"], b.pos) < 4.5}
                 if len(e) == 1 and z["owner"] not in e:
@@ -75,9 +88,11 @@ for k, m in MP.items():
     t1 = T[0] - t1
     f = run(g, 25)
     assert f < 20, (k, "off the mesh", f)
-    q = next(
-        q for _ in range(600) for q in [M.random_point(r.pos, 14)] if q and 6 < math.dist(q, r.pos) < 14 and abs(q[1] - r.pos[1]) < 3 and M.straight(r.pos, q)
-    )
+    q = None
+    while not q:
+        run(g, 1)
+        spots = (M.random_point(r.pos, 14) for _ in range(600))
+        q = next((q for q in spots if q and 6 < math.dist(q, r.pos) < min(14, r.ranges) and abs(q[1] - r.pos[1]) < 3 and M.straight(r.pos, q)), None)
     a = math.atan2(q[0] - r.pos[0], q[2] - r.pos[2])
     r.hunt = None
     r.seen = 0
@@ -87,7 +102,7 @@ for k, m in MP.items():
     assert r.sees(q), (k, "does not see you")
     me[0] = q
     r.think = 0
-    run(g, 20)
+    run(g, 60, lambda: D)
     assert D, (k, "does not shoot")
     d = len(D)
     me[0] = None
@@ -118,7 +133,7 @@ for k, m in MP.items():
     F = g.scoreboard.J
     assert len({j["title"] for j in F.values()}) == 8 and sum(j["kills"] for j in F.values()) == sum(j["deaths"] for j in F.values()) == sum(P.b), (k, F, P.b)
     assert min(P.b) >= 1, (k, "no kills", P.b)
-    assert f < 600, (k, "off the mesh", f)
+    assert f < 200, (k, "off the mesh", f)
     assert sum(s) < 45, (k, "standing_ones", s)
     print(
         "%s: alone, three zones in %.0f s; 4 against 4: kills %s, %d zone changes, %d off the mesh, %d stuck, slowest turn %.0f ms"

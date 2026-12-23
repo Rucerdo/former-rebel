@@ -11,7 +11,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = 1  # of the protocol between launcher, helper and server: raise it when it stops understanding the previous one
+VERSION = 2  # of the protocol between launcher, helper and server: raise it when it stops understanding the previous one
 PORT = 11040
 SERVER_PORT = 11020
 EVERY, EXPIRES = 30, 90

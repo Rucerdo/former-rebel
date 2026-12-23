@@ -7,8 +7,12 @@ from server.doors import *
 
 e = Emulator()
 n = 0
-assert set(DOORS) == {"midway", "daytona", "zoo", "times", "foundry", "signal"}
+maps = tables.maps()
+assert set(DOORS) == set(maps)
 for m, L in DOORS.items():
+    if not maps[m]["phases"]:  # the three-zone maps have none
+        assert not L, m
+        continue
     assert len({d[0] for d in L}) == len(L) and len(L) >= 20, m
     o = []
     t = [0.0]
@@ -42,4 +46,4 @@ for m, L in DOORS.items():
             d = next(d for d in L if struct.pack("<QQ", int(d[0][:16], 16), int(d[0][16:], 16)) == u)
             assert max(abs(x[0] - d[1]), abs(x[1] - d[2] + KILL), abs(x[2] - d[3])) < 0.01
             n += 1
-print("good:", n, "op315 en", len(DOORS), "maps")
+print("good:", n, "op315 en", sum(map(bool, DOORS.values())), "maps")

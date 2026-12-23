@@ -38,9 +38,7 @@ def save_bans(v):
 def rotation(L):
     from server import modes
 
-    return (
-        [[x[0], x[1]] for x in L if isinstance(x, (list, tuple)) and len(x) == 2 and x[0] in modes.MODES and x[1] in modes.MAPS] if isinstance(L, list) else []
-    )
+    return [list(x) for x in L if isinstance(x, (list, tuple)) and len(x) == 2 and modes.fits(*x)] if isinstance(L, list) else []
 
 
 ROTATION = []
@@ -211,7 +209,7 @@ def mode(d):
     from server import modes, room
 
     m, p = d.get("mode"), d.get("arena")
-    if m not in modes.MODES or p not in modes.MAPS:
+    if not modes.fits(m, p):
         raise Error("unknown_map")
     S = room._S
     os.environ.update(FR_MODE=m, FR_MAP=p)  # also for whoever comes in later

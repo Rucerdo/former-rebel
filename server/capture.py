@@ -16,6 +16,7 @@ from server.match_state import IN_GAME, PREPARES, op488, varint, zz
 
 F = paths.state("zones.json")
 NOBODY = 12
+SAFE = 45  # metres from a rival from which being further does not matter
 RADIUS, HEIGHT = 6.0, 4.0
 VISIBLE, LOCKED = 1, 2  # switches; bit 3 belongs to the message and delays it: do not use it
 NORMAL, CONTROL = 18, 19  # list of the op43. 18: neutral white with CAPTURE (Domination, Occupy). 19: Zone Control (a neutral one would show blue with DEFEND)
@@ -111,14 +112,16 @@ class Capture:
 
     KIND = NORMAL
     TAKES = 10
-    arena = None
-    phase = 0  # map = sheet of maps.json (modes.py sets it)
+    arena = None  # sheet of the map in maps.json, and its points to return to the match in this mode (modes.py sets both)
+    returns = ()
+    phase = 0
 
     def __init__(self, send, uid_table, pvp, where, watch=time.time):
         self.send, self.uid_table, self.pvp, self.where, self.watch = send, uid_table, pvp, where, watch
         self.take = float(os.environ.get("FR_CAPTURE", self.TAKES))
         self.every = float(os.environ.get("FR_POINT", "1"))
         self.Z = []
+        self.used = {}  # when somebody last appeared at each point to return
         self.t = watch()
         self.before = None
         self.own_team = pvp.mine if pvp else 0
@@ -137,9 +140,32 @@ class Capture:
             z["seen"] = v
             self.send(43, op43(z["i"], z["pos"], *v, self.KIND), f"op43 zone {self.Z.index(z)}: owner {v[0]}, capture {v[1]}, {v[2]:.0%}")
 
-    def spawn_point(self, team=0):
-        """Original spawn point of the side in the current phase (0 attacks, 1 defends): x, y, z, heading in degrees"""
-        return random.choice(self.arena["defence" if team else "attack"][min(self.phase, 2)])
+    def starts(self, team):
+        """original spawn points of the side in the current phase (0 attacks, 1 defends): x, y, z, heading in degrees"""
+        phases = self.arena["defence" if team else "attack"]
+        return phases[min(self.phase, len(phases) - 1)]
+
+    def spawn_point(self, team=0, order=None):
+        """where somebody of that team appears. order = which one of the starting points; without it, any.
+        On the maps with points to return, once the match is on: far from the rivals and near the team"""
+        rivals = [p for p in self.people(1 - team) if p]
+        if not self.returns or self.pvp.stage != IN_GAME or not rivals:
+            points = self.starts(team)
+            return random.choice(points) if order is None else points[order % len(points)]
+        mates = [p for p in self.people(team) if p]
+        t = self.watch()
+
+        def worth(k):
+            p = self.returns[k][:3]
+            nearest = min(self.Z, key=lambda z: math.dist(z["pos"], p), default=None)
+            value = min(SAFE, min(math.dist(p, q) for q in rivals)) * 2 - (min(SAFE, min(math.dist(p, q) for q in mates)) if mates else 0) / 2
+            if nearest:
+                value += 15 * (nearest["owner"] == team) - 15 * (nearest["owner"] == 1 - team) - min(100, math.dist(nearest["pos"], p)) / 5
+            return value - 40 * (t - self.used.get(k, -99) < 4) + random.uniform(0, 8)
+
+        k = max(range(len(self.returns)), key=worth)
+        self.used[k] = t
+        return self.returns[k]
 
     def repeats(self):
         """for whoever arrives halfway through the match"""

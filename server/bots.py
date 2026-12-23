@@ -274,9 +274,10 @@ class Bot:
         return self.placed and self.health > 0
 
     def spawn_point(self):
-        z = self.g.zones
-        L = z.arena["defence" if self.team else "attack"][min(getattr(z, "phase", 0), 2)]
-        x, y, w, g = L[(self.order_count + (not self.team)) % len(L)]  # the first attack one is left free: it is usually yours
+        x, y, w, g = self.g.zones.spawn_point(self.team, self.order_count + (not self.team))  # the first attack one is left free: it is usually yours
+        nav = self.g.nav
+        if nav and nav.ground([x, y, w])[0] in nav.traps:  # on top of an object: a person jumps off, a bot would stay there
+            x, y, w = nav.nearest([x, y, w], lambda p: True) or (x, y, w)
         return [x, y + 0.1, w], math.radians(g)
 
     def create(self, pos=None, yaw=None):
@@ -319,6 +320,7 @@ class Bot:
         self.stunned = 0
         # without seeing, shooting or walking until that time (abilities)
         self.pos = list(pos)
+        self.firm, self.air = None, False  # the last place where it stood on the ground; halfway up or down a jump
         self.heading = yaw
         self.n = -1
         self.t0 = time.time()
@@ -384,11 +386,11 @@ class Bot:
             if not self.zone or not any(z is self.zone[0] for z in F):
                 crowding = lambda z: sum(1 for b in g.L if b is not self and b.team == self.team and b.alive() and b.zone and b.zone[0] is z)
                 z = min(F, key=lambda z: math.dist(z["pos"], self.pos) + 30 * crowding(z))
-                self.zone = (z, self.spot(z["pos"], 3.5))
+                self.zone = (z, self.spot(self.g.footing(z), 3.5))
             return self.zone[1]
         self.zone = None
         if not self.patrol or t > self.patrol[1]:
-            self.patrol = (self.spot(random.choice(Z)["pos"], 9), t + random.uniform(6, 14))
+            self.patrol = (self.spot(self.g.footing(random.choice(Z)), 9), t + random.uniform(6, 14))
         return self.patrol[0]
 
     def spot(self, p, radius):
@@ -469,8 +471,10 @@ class Bot:
             remains -= d * p
         if self.walks and nav:  # feet on the ground: there can be a slope or stairs between two points
             i, q = nav.ground(self.pos, 0.6)
+            self.air = i is None and bool(self.route)
             if i is not None:
                 self.pos[1] = q[1]
+                self.firm = list(self.pos)
 
     def ability(self, t):
         """uses the one of its faction when it helps"""
@@ -521,7 +525,9 @@ class Bot:
             self.look(t)
             if USED_BY and self.ability_id and self.g.able and t >= self.human_time:
                 self.ability(t)
-        if self.seen and self.step and t < self.step[1]:
+        if self.air and self.route:
+            self.advance(dt)  # it finishes the jump before anything else
+        elif self.seen and self.step and t < self.step[1]:
             self.advance(dt, self.step[0])  # between bursts it moves
         elif self.seen:  # stops, faces it and, after the reaction time, shoots
             password, me, give = self.aim_at
@@ -641,6 +647,14 @@ class Bots:
             if h.medals:
                 h.medals.zero()
 
+    def footing(self, z):
+        """a spot of the zone where one can stand: the middle of some is over an object"""
+        if "footing" not in z:
+            z["footing"] = z["pos"]
+            if self.nav and self.nav.ground(z["pos"])[0] is None:
+                z["footing"] = self.nav.nearest(z["pos"], lambda p: inside(z, p)) or z["pos"]
+        return z["footing"]
+
     def ask(self, b, m):
         if not self.nav:
             b.route = [m]
@@ -652,9 +666,12 @@ class Bots:
     def route(self, b, u, pos, m, nav):
         if b.u != u or b.meta != m:
             return  # already going somewhere else
-        c = nav.route_to(pos, m)
+        c = nav.route_to(pos, m) or b.firm and nav.route_to(b.firm, m)  # stopped halfway up a jump, the closest ground can lead nowhere
+        if not c and nav.ground(pos)[0] in nav.traps:  # on top of something without a way down in the mesh
+            out = nav.nearest(pos, lambda p: True)
+            c = out and [list(pos), out] + (nav.route_to(out, m) or [])[1:]
         if b.u == u and b.meta == m:
-            while c and len(c) > 2 and nav.straight(b.pos, c[2]):
+            while c and len(c) > 2 and nav.straight(b.pos, c[2], None, False):
                 c.pop(1)  # it has kept walking meanwhile
             b.route = c[1:] if c else []
 

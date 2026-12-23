@@ -22,6 +22,8 @@ const V = { page: 'install', cell: 0, tab: 'skins', slot: null, own: null, passw
 const faction = () => C.factions.find((f) => f.id === S.choice.faction);
 const loadout = () => S.loadouts.find((l) => l.number === S.choice.loadout) || S.loadouts[0];
 const map = () => C.maps.find((m) => m.id === S.map);
+/** whether the chosen map is in a part of the game that is only loaded on entering a match */
+const needsReopening = () => S.match.map && C.maps.find((m) => m.id === S.match.map).world !== map().world;
 const modeName = (id = S.mode) => t('mode.' + id);
 const someoneElses = () => !['', '127.0.0.1', 'localhost'].includes(S.settings.server.toLowerCase());
 const opened = () => S.match.phase !== 'stopped';
@@ -146,7 +148,7 @@ function bottomTexts(addressMissing) {
   if (addressMissing) [title, below] = [t('play.choose_server'), t('play.address_missing')];
   if (opened()) title = m.text;
   if (m.phase === 'entering') below = t('play.takes_a_minute');
-  if (inside && !someoneElses()) below = t('play.mode_on_map', { mode: modeName(), map: map().name });
+  if (inside && !someoneElses()) below = t(needsReopening() ? 'play.will_reopen' : 'play.mode_on_map', { mode: modeName(), map: map().name });
   if (heavy) below = [...m.heavy.map(([name, gb]) => t('play.heavy', { name, gb: ui.decimal(gb) })), t('play.heavy_advice')].join(' ');
   if (m.error) [title, below] = [t('ui.failed'), m.text];
   return { title, below, color: m.error ? 'var(--bad)' : heavy ? '#ffcf5c' : null };
@@ -212,7 +214,12 @@ function play(place) {
       : [h('h1', {}, map().name), h('p', {}, `${modeName()}. ${t(`mode.${S.mode}.about`)}`)],
   );
   const card = (m) => h('button.card', { ...pressed(m.id === S.map), onclick: () => ask('map', { map: m.id }) }, photo(m.picture, 600), h('b', {}, m.name));
-  put($('.cards', place), [S.map, online], () => (online ? [] : C.maps.map(card)));
+  const fitting = C.maps.filter((m) => m.modes.includes(S.mode));
+  const sideways = (e) => (e.currentTarget.scrollLeft += e.deltaY);
+  const cards = $('.cards', place);
+  put(cards, [S.map, S.mode, online], () => !online && h('div.shelf', { 'data-scroll': 'maps', onwheel: sideways }, fitting.map(card)));
+  if (cards.listed !== S.mode + online) $('.card.on', cards)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  cards.listed = S.mode + online;
   put($('.left', place), [S.mode, settings, off, V.servers, V.searching, V.online], () => {
     const where = (elsewhere) => {
       V.online = elsewhere;

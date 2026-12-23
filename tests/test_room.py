@@ -20,7 +20,7 @@ os.environ.update(
 from server import bridge
 from server import equipment as ER
 from server import game_server as G
-from server import profiles, room, weapons
+from server import modes, profiles, room, weapons
 from server.proxy import rd_varint, varint
 from server.zstd_stream import Decoder, Encoder
 
@@ -278,4 +278,24 @@ print("Bert leaves: a bot takes the place")
 a.q.put(b"")
 time.sleep(0.5)
 assert not S.living and S.failures == 0, [t for t in R if "FAILURE" in t][:1]
+# a map of another world: everybody is sent to join again, and the next room is already in it
+c, pc, tc = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
+S = room._S
+told = []
+pc.send_to = lambda **d: "refused" in d and told.append(d["refused"])
+assert S.living and S.arena == "midway"
+with S.k:
+    S.change("occupy", "jorvik")
+assert S.living and S.arena == "jorvik" and not told, "the same world"
+with S.k:
+    S.change("domination", "dumbo")
+time.sleep(0.5)
+assert not S.living and told == ["world"] and not tc.is_alive(), told
+c, pc, tc = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
+assert room._S is not S and room._S.arena == "dumbo" and room._S.mode == "domination"
+world = ER.uid_wire(modes.MAPS["dumbo"]["world"])
+assert world in next(m for o, m in c.M if o == 26)
+c.q.put(b"")
+time.sleep(0.5)
+print("another world fine")
 print("room fine")

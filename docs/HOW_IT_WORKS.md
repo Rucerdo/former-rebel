@@ -72,4 +72,5 @@ Environment variables, all optional. The usual ones have a place in the windows.
 | `FR_MODE`, `FR_MAP`, `FR_MINUTES`, `FR_LIMIT`, `FR_PREPARES` | The match and its warm-up in seconds |
 | `FR_RIVALS`, `FR_ALLIES`, `FR_RIVAL`, `FR_RIVAL_*` | Bots: how many, level and behaviour (`server/bots.py`) |
 | `FR_COOLDOWN`, `FR_ULTRA`, `FR_RESPAWN` | Seconds of the abilities, the ultra and the respawn |
+| `FR_SCENERY=light` | Leaves out the scenery the game keeps for good graphics cards |
 | `FR_WINDOW_TEST=1` | The launchers print their address instead of opening a window |

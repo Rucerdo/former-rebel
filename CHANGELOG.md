@@ -1,5 +1,13 @@
 # Changes
 
+## Not released yet
+
+- 26 more maps, 32 in all, for every mode they were made for. On going to a map of another part of the game, it closes and opens again by itself.
+- Zone Control on Midway uses its real order: two zones, then one, then two.
+- After dying you come back near your team and away from the rivals, at the points each map has for that.
+- Bots no longer glide down from high places, stop in the middle of a jump or stay on top of things.
+- After updating, the launcher asks to prepare the game again: press **Install**. It takes about two minutes.
+
 ## 0.1.0
 
 First version.

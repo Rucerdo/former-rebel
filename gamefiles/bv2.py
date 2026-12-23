@@ -8,6 +8,7 @@ import re
 import struct
 
 WORDS = {0x5C: 4, 8: 1, 0x0C: 1, 0x10: 2, 0x18: 1, 0x60: 4, 0x28: 4, 0x30: 4, 0x38: 3, 0x40: 3, 0x48: 2, 0x50: 2, 0x58: 4}
+WHOLE = 1 << 23  # no useful decimal is written with a smaller number
 TYPES = rb"[\x00\x08\x0c\x10\x18\x20\x28\x30\x38\x40\x48\x50\x58\x5c\x60]"
 
 
@@ -68,7 +69,8 @@ def read(data):
 
 
 def floats(words):
-    return struct.unpack(f"<{len(words)}f", struct.pack(f"<{len(words)}I", *words))
+    """Decimals. The whole ones can come as integers: 12 is 12.0, and 0xffffffff is -1.0"""
+    return [w if w < WHOLE else w - (1 << 32) if w > (1 << 32) - WHOLE else struct.unpack("<f", struct.pack("<I", w))[0] for w in map(int, words)]
 
 
 def uid(words):

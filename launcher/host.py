@@ -151,6 +151,11 @@ class Api:
         from server import standalone
 
         new = {k: self._clean(k, v) for k, v in d.items()}
+        if {"mode", "arena"} & set(new):  # not every mode is played on every map
+            from server import modes
+
+            both = standalone.fetch() | new
+            new |= dict(mode=both["mode"], arena=modes.closest(both["mode"], both["arena"]))
         if self.link:  # what can be changed live; the rest, with the server closed
             if CLOSED_ONLY & set(new):
                 raise UserError("host.close_first")

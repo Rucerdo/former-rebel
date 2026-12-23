@@ -65,5 +65,6 @@ def maps():
     M = {}
     for name, m in load("maps").items():
         zones = {k: dict(pos=z["position"], height=z["height"], contour=z["outline"], uid=z["uid"]) for k, z in m["zones"].items()}
-        M[name] = dict(m, zones=zones, title=text(m["title"]) or name.capitalize())
+        modes = ["domination", "occupy"] + ["zonecontrol"] * bool(m["phases"])
+        M[name] = dict(m, zones=zones, modes=modes, title=text(m["title"]) or name.capitalize())
     return M

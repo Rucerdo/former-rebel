@@ -9,7 +9,7 @@ import sys
 import paths
 
 NETWORK = {"admin", "bridge", "master"}
-WITHOUT_TABLES = {"front_door", "i18n", "proxy", "update"}
+WITHOUT_TABLES = {"front_door", "i18n", "proxy", "session", "update"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 names = sys.argv[1:] or sorted({os.path.basename(f)[5:-3] for f in glob.glob(os.path.join(HERE, "test_*.py"))} - NETWORK)

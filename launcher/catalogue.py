@@ -113,8 +113,21 @@ def _faction(number, has_picture):
     )
 
 
+def _map_picture(m):
+    """its photo; the maps that were never finished have none: the drawing of its first floor"""
+    floors = [f for f in m["floors"] if f and "placeholder" not in f]
+    return (m["picture"] or next(iter(floors), "")).lower() or None
+
+
 def maps():
-    return [dict(id=k, name=name(m["title"]) or k.capitalize(), picture=m["picture"].lower()) for k, m in tables.load("maps").items()]
+    """world = which of the parts of the game it is in: going to another one closes the game and opens it again"""
+    listed = tables.load("maps")
+    worlds = list(dict.fromkeys(m["world"] for m in listed.values()))
+    rows = [
+        dict(id=k, name=name(m["title"]) or k.capitalize(), picture=_map_picture(m), modes=modes.MAPS[k]["modes"], world=worlds.index(m["world"]))
+        for k, m in listed.items()
+    ]
+    return sorted(rows, key=lambda m: m["name"])
 
 
 def play_modes():

@@ -1,10 +1,12 @@
-"""test_navigation.py [MAP]: on the six maps there is a route from each spawn point to each zone of its phase, it stays on the mesh and ends where it should."""
+"""test_navigation.py [MAP]: on every map there is a route from each spawn point to each zone of its phase, it stays on the mesh and ends where it should."""
 
 import math
 import sys
 import time
+import types
 
 from server import tables
+from server.bots import Bots
 from server.navigation import NavMesh
 
 MP = tables.maps()
@@ -15,14 +17,15 @@ for k, m in MP.items():
     t = time.time()
     M = NavMesh(k)
     t1 = time.time() - t
+    ways = Bots(None, None, types.SimpleNamespace(), None, None, None, None, M, 0, thread=False)
     n = f = 0
     worst = 0
     rat = []
     for b in ("attack", "defence"):
         for i, L in enumerate(m[b]):
             for p in (L[0], L[-1]):
-                for z in m["phases"][min(i, len(m["phases"]) - 1)]:
-                    q = m["zones"][z]["pos"]
+                for z in m["phases"][i] if m["phases"] else m["zones"]:
+                    q = ways.footing(m["zones"][z])
                     t = time.time()
                     c = M.route_to(p[:3], q)
                     worst = max(worst, time.time() - t)
@@ -38,4 +41,5 @@ for k, m in MP.items():
                         print("  ends far away", k, z, c[-1], q)
     bad += f
     print("%s: loading %.1f s, %d routes, %d fail, average detour x%.2f, slowest %.2f s" % (k, t1, n, f, sum(rat) / max(1, len(rat)), worst), flush=True)
-print("good" if not bad else "BAD %d" % bad)
+assert not bad, bad
+print("good")

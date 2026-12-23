@@ -58,10 +58,11 @@ def move_ack(m, tp=None):
 
 
 HEALTH = 100
-LAYER = os.environ.get("FR_LAYER")  # layers of the level to switch on; without it, only those of the map (all six fill the graphics card)
+LAYER = os.environ.get("FR_LAYER")  # layers of the level to switch on; without it, only those of the map (all together fill the graphics card)
 
 
 def layer_of(arena):
+    """the computer of the player knows which layers a map needs (companion/map_layer.py)"""
     return LAYER or modes.MAPS[arena]["uid"][:16]
 
 
@@ -814,7 +815,7 @@ def _session(conn, log, pu, h, S):
             grenade = [int(a[1]), 0]
             send(17, ammo_of(grenade[0], 1), "op17 grenade ready")  # just delivered
         elif a[0] == "mode":  # mode MODE MAP
-            if len(a) != 3 or a[1] not in modes.MODES or a[2] not in modes.MAPS:
+            if len(a) != 3 or not modes.fits(a[1], a[2]):
                 log(f"[GAME] unknown mode: {l}")
                 return
             S.change(a[1], a[2])

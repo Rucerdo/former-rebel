@@ -8,13 +8,15 @@ import io
 import re
 
 import paths
-from gamefiles import bv2, juice, level
+from gamefiles import bv2, juice, level, nav
 from gamefiles.archive import Archive
 
 WEAPONS = "hunter/game system data/fruit/weapon/weapon.fruit"
 FACTIONS = "pegasus/game system data/fruit/class/faction_defines.fruit"
 CHARACTERS = "battlecat/game system data/juice/faction/faction_characters.juice"
 LOADOUTS = "pegasus/game system data/juice/class/player_default_loadouts.juice"
+MAP_SHEETS = "hunter/game system data/juice/organizedpvp/"
+MAP_LAYERS = "pegasus/game system data/juice/organizedpvp/pvpmapweather.juice"
 PACKS = "hunter/localization/packages/"
 LANGUAGES = {
     "en": "english", "es": "spanish", "es-419": "latam", "fr": "french", "de": "german", "it": "italian", "pt-BR": "brazilianportuguese", "pl": "polish", "ru": "russian",
@@ -27,7 +29,7 @@ STYLE = re.compile(r"<[^>]+>")
 def _wanted(name):
     if name.endswith((".locpack", ".mskillscriptjuice", ".menvironment", ".mpvpmap")) or name in (WEAPONS, FACTIONS):
         return True
-    return "/juice/" in name or name.startswith(level.LEVEL)
+    return "/juice/" in name or name.startswith(tuple(map(level.folder, level.WORLDS))) or nav.INDEX.fullmatch(name)
 
 
 def _tags(sheet):
@@ -213,15 +215,30 @@ class Builder:
                     table[n] = bv2.uid(found["uid"])
         return table
 
-    def maps(self):
-        """Uid, name and pictures of the maps in use."""
+    def layers(self):
+        """{map, in lower case: (its layers with everything, its layers with less scenery)}"""
+        uids = lambda sheet, field: [x.value.split()[-1] for x in sheet.child(field).items]
         table = {}
+        for x in juice.parse(self._source(MAP_LAYERS))[0].items:
+            if x.kind == "PvPMapWeatherData" and x.child("myWeather") is None:  # the others are for holidays
+                always = uids(x, "myLayersToLoad")
+                full, light = always + uids(x, "myLoadLayersHighEnvironmentQuality"), always + uids(x, "myLoadLayersLowEnvironmentQuality")
+                table[x.child("myMap").target.lower()] = full, light
+        return table
+
+    def maps(self):
+        """Uid, name, pictures and layers of the maps, and which navigation mesh is theirs."""
+        table, layers, meshes = {}, self.layers(), {}
+        for index in nav.indexes(self.archive).values():
+            meshes |= nav.find_chunks(self.archive, index)[1]
         for short, sheet in level.MAPS.items():
-            s = juice.parse(self._source(f"hunter/game system data/juice/organizedpvp/{sheet}.mpvpmap"))[0]
+            s = juice.parse(self._source(f"{MAP_SHEETS}{sheet}.mpvpmap"))[0]
             floors = [self.lib.value(x, "myTexture") for x in self.lib.items(s, "myMinimapFloorImages")]
-            title = self.lib.text(s, "myName")
+            title, uid = self.lib.text(s, "myName"), self.lib.value(s, "myUID")
             self.text_ids.add(title)
-            table[short] = {"uid": self.lib.value(s, "myUID"), "title": title, "picture": self.lib.value(s, "myBackgroundImage"), "floors": floors}
+            full, light = ([uid, *more] for more in layers[s.name.lower()])
+            look = {"title": title, "picture": self.lib.value(s, "myBackgroundImage"), "floors": floors}
+            table[short] = {"uid": uid, **look, "layers": full, "light_layers": light, "mesh": meshes[uid]}
         return table
 
     def texts(self):

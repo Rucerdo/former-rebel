@@ -263,11 +263,12 @@ function maps(place) {
       ui.warmup(a.warmup, (warmup) => set({ warmup }), S.open),
       ui.duration(a.minutes, (minutes) => set({ minutes }), S.open),
     ),
-    S.open && h('p', {}, t('host.changes_at_once')),
+    S.open && h('p', {}, `${t('host.changes_at_once')} ${t('host.will_reopen')}`),
   ]);
   const card = (m) =>
     h('button.card', { ...pressed(m.id === c.arena), onclick: () => set({ arena: m.id, mode: c.mode }) }, photo(picture(m.id), 900), h('b', {}, m.name));
-  put($('.mosaic', place), [c.arena, c.mode, S.pictures], () => S.maps.map(card));
+  const fitting = S.maps.filter((m) => m.modes.includes(c.mode));
+  put($('.mosaic', place), [c.arena, c.mode, S.pictures], () => h('div.scroll', { 'data-scroll': 'maps' }, h('div.tiles', {}, fitting.map(card))));
   const turn = (x, i) =>
     h(
       'div.turn',
@@ -281,7 +282,7 @@ function maps(place) {
     h('p', {}, t(rotation.length ? 'host.rotation_about' : 'host.rotation_empty')),
     h('div.scroll', { 'data-scroll': 'rotation' }, h('div.turns', {}, rotation.map(turn))),
     h('button.secondary', { disabled: rotation.some(isCurrent), onclick: rotate([...rotation, [c.mode, c.arena]]) }, t('host.add_this')),
-    h('button.secondary', { onclick: rotate(S.maps.map((m) => [c.mode, m.id])) }, t('host.all_maps')),
+    h('button.secondary', { onclick: rotate(fitting.map((m) => [c.mode, m.id])) }, t('host.all_maps')),
     rotation.length > 0 && h('button.secondary', { onclick: rotate([]) }, t('host.empty')),
   ]);
 }

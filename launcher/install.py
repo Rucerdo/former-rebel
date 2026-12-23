@@ -32,13 +32,13 @@ CHANGES = (
     (CLIENT[1], os.path.join("certs", "clientkey.pem"), ".orig"),
 )
 # what is built from the player's own copy: (module, file that shows it has been done, text while it works)
-TABLES_VERSION = 1  # raise it when gamefiles/ writes something different: those of the previous version are made again
+TABLES_VERSION = 2  # raise it when gamefiles/ writes something different: those of the previous version are made again
 TABLES_FILE = "tables_version.json"
 TABLES = (
     ("gamefiles.services", "services.json", "install.reading_tables"),
     ("gamefiles.build_data", "texts.json", "install.reading_tables"),
     ("gamefiles.messages", "entry_messages.json", "install.reading_messages"),
-    ("gamefiles.nav", os.path.join("nav", "signal.json.gz"), "install.reading_maps"),
+    ("gamefiles.nav", os.path.join("nav", "himalaya.json.gz"), "install.reading_maps"),
 )
 
 

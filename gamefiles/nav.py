@@ -1,6 +1,6 @@
 """Where a person can walk on each map, read from the navigation meshes of the game: data/nav/MAP.json.gz
 
-.navserver  corner of each 96 m chunk: [+0x67] is the smallest vec3 of its contents, and the corner is the multiple of 96 before it.
+.navmeshinfo  text with all the chunks of a world, 96 m wide: the map each one belongs to, its place and the number in the name of its file.
 .navmesh    vertices from 0x49 on, 16 bytes each (local x, local z, height), and triangles of 28 bytes: three vertices, three
             neighbours (0xffff = border; number k is the one across edge k, k+1) and flags.
 
@@ -13,6 +13,7 @@ import gzip
 import json
 import math
 import os
+import re
 import struct
 
 import numpy as np
@@ -20,8 +21,10 @@ import numpy as np
 import paths
 from gamefiles.archive import Archive
 
-SETTINGS = "battlecat/maps/1246cac96373d7f60004b07352021eb0/settings/"
-SHARED_LAYER = "0f12779c/"  # the layer that holds the meshes of the six maps
+INDEX = re.compile(r"battlecat/maps/(\w{32})/settings/\w{32}/pilotnavmesh\.navmeshinfo")
+SECTOR = re.compile(
+    r"myLayerUID = #&(\w{32}),\s+myMultiStateID = l(\d+),\s+myMultiStateStage = (\d+),\s+mySectorID = l(-?\d+),.*?myTileCoord = (-?\d+) (-?\d+),", re.S
+)
 CHUNK = 96
 MARGIN = 40  # metres kept around the zones and the spawn points
 BORDER = 0xFFFF
@@ -53,16 +56,18 @@ def points(m):
     return [tuple(z["position"]) for z in m["zones"].values()] + [tuple(p[:3]) for side in ("attack", "defence") for phase in m[side] for p in phase]
 
 
-def find_chunks(archive):
-    """{corner: [names]}: the same chunk comes in eight versions, one per size of creature"""
-    chunks = collections.defaultdict(list)
-    for name in archive.files:
-        if name.endswith(".navserver") and SHARED_LAYER in name:
-            d = archive.read(name)
-            if d[0x67] == 0x37:
-                x, _, z = struct.unpack_from("<3f", d, 0x68)
-                chunks[tuple(math.floor((v + 0.5) / CHUNK) * CHUNK for v in (x, z))].append(name[: -len(".navserver")])
-    return chunks
+def indexes(archive):
+    """{world: name of the file that lists its chunks}"""
+    return {found[1].upper(): name for name in archive for found in [INDEX.fullmatch(name)] if found}
+
+
+def find_chunks(archive, index):
+    """{uid of the map: {corner: file without its ending}} and {uid of the map: [key, variant]}, which is how the game is told to use the mesh of that map"""
+    chunks, states = collections.defaultdict(dict), {}
+    for uid, key, variant, number, x, z in SECTOR.findall(archive.read(index).decode("utf-8", "replace")):
+        chunks[uid][int(x) * CHUNK, int(z) * CHUNK] = index.replace("pilotnavmesh.navmeshinfo", f"pilot{int(number) % 2**64}")
+        states[uid] = [int(key), int(variant)]
+    return chunks, states
 
 
 def join_chunks(chunks, load, around):
@@ -72,7 +77,7 @@ def join_chunks(chunks, load, around):
     for corner in sorted(chunks):
         if corner[0] + CHUNK < min(xs) - MARGIN or corner[0] > max(xs) + MARGIN or corner[1] + CHUNK < min(zs) - MARGIN or corner[1] > max(zs) + MARGIN:
             continue
-        v, t = max((load(name) for name in chunks[corner]), key=lambda r: len(r[1]))  # the size of a person is the most detailed one
+        v, t = load(chunks[corner])
         v0, t0 = len(vertices), len(triangles)
         vertices += [(round(x + corner[0], 3), round(h, 3), round(z + corner[1], 3)) for x, z, h in v]
         for i, row in enumerate(t):
@@ -175,8 +180,10 @@ def find_steps(mesh, around):
 def build(maps, tell=print):
     from server.navigation import NavMesh
 
-    archive = Archive(lambda name: name.startswith(SETTINGS) and name.endswith((".navserver", ".navmesh")))
-    chunks = find_chunks(archive)
+    archive = Archive(lambda name: INDEX.fullmatch(name) or name.endswith(".navmesh"))
+    chunks = {}
+    for index in indexes(archive).values():
+        chunks |= find_chunks(archive, index)[0]
 
     def save(name, table):
         with gzip.open(paths.data("nav", name + ".json.gz"), "wt", encoding="ascii") as f:
@@ -185,7 +192,7 @@ def build(maps, tell=print):
     os.makedirs(paths.data("nav"), exist_ok=True)
     for name, m in maps.items():
         around = points(m)
-        vertices, triangles, sides = join_chunks(chunks, lambda n: read_mesh(archive.read(n + ".navmesh")), around)
+        vertices, triangles, sides = join_chunks(chunks[m["uid"]], lambda n: read_mesh(archive.read(n + ".navmesh")), around)
         table = dict(v=vertices, t=triangles, e=find_seams(sides))
         save(name, table)
         table["s"] = find_steps(NavMesh(name), around)

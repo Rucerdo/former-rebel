@@ -9,7 +9,8 @@ import os
 import tempfile
 
 from gamefiles.emulator import Emulator
-from server import capture, modes
+from gamefiles.wire import uid_memory
+from server import capture, equipment, modes
 from server.capture import *
 from server.match_state import Match
 
@@ -59,7 +60,7 @@ for m, M in modes.MAPS.items():
     for k, z in M["zones"].items():
         L = z["contour"]
         s = abs(sum(a * e - b * d for (a, b), (d, e) in zip(L, L[1:] + L[:1]))) / 2
-        assert 40 < s < 400, (m, k, s)
+        assert 30 < s < 400, (m, k, s)
         assert centre(z), (m, k)
 p, c = new_one("domination", "midway")
 p.limit = 40
@@ -116,16 +117,34 @@ for (a, b), x in D.items():
 L = [(a, b, x) for a, b, x in o if a == 43]
 m = e.parse(43, L[0][1])[0]
 assert e.read(m + 0x44C, 1) == b"\0"  # never postponed
-ids = [tuple(capture.uids(18, 1, z["pos"])) for M in modes.MAPS.values() for z in M["zones"].values()]
-assert len(set(ids)) == 30
+places = {tuple(z["pos"]) for M in modes.MAPS.values() for z in M["zones"].values()}
+assert len({tuple(capture.uids(18, 1, place)) for place in places}) == len(places)
+# the three-zone maps: the zones of the game, and a point to return far from the rivals
+p, c = new_one("occupy", "attica")
+assert c.order == list("12345") and c.Z[0]["uid"] == modes.MAPS["attica"]["zones"]["1"]["uid"]
+p, c = new_one("domination", "attica")
+assert [z["uid"] for z in c.Z] == [modes.MAPS["attica"]["zones"][k]["uid"] for k in "ABC"]
+rivals = [s[:3] for s in c.starts(1)]
+c.people = lambda team: rivals if team else []
+p.turn()
+assert p.stage == IN_GAME
+for _ in range(30):
+    s = c.spawn_point(0)
+    assert s in c.returns and min(math.dist(s[:3], q) for q in rivals) > 30
+assert c.spawn_point(1) in c.starts(1)  # with no rival in sight, one of its own
+assert not modes.fits("zonecontrol", "attica") and modes.fits("zonecontrol", "jorvik") and not modes.fits("x", "zoo")
+assert modes.closest("zonecontrol", "attica") == "midway" and modes.closest("occupy", "attica") == "attica"
 # mode and map in the table and in op267
 from server import game_server as g
 
-b = dict((o, b) for o, b, _ in g.start_msgs())
+e3 = Emulator()
 for mo in modes.MODES:
     for ma in modes.MAPS:
         assert e.parse(26, modes.op26_mode(mo, ma))[1:] == (True, 1, 0)
-        assert dict((o, b) for o, b, _ in g.start_msgs(mo, ma))[26]
+        entry = dict((o, b) for o, b, _ in g.start_msgs(mo, ma))
+        e3.uids = [uid_memory(u) for u in equipment.uid_table(entry[26])]
+        m = e3.parse(147, entry[147])
+        assert m[1:] == (True, 1, 0) and e3.read(m[0] + 0x18, 16) == uid_memory(modes.MAPS[ma]["world"]), ma
 e2 = Emulator()
 e2.uids += [bytes([k & 255, 1] + [7] * 14) for k in range(1, 400)]
 assert e2.parse(

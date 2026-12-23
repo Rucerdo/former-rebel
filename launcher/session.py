@@ -48,6 +48,12 @@ def read(path):
         return ""
 
 
+def chosen_map():
+    from server import modes
+
+    return modes.chosen()[1]
+
+
 def far(server):
     """whether that address is another computer"""
     return server.strip().lower() not in ("", "127.0.0.1", "localhost")
@@ -101,6 +107,7 @@ class Session:
         self.process = None  # run_game.py while there is a match
         self.failures = 0
         self.password = ""
+        self.map = None  # the one the game was opened with, when the match is on this computer
         self.heavy = []
         self.lock = threading.RLock()
         self._reset()
@@ -109,7 +116,7 @@ class Session:
 
     def _reset(self):
         self.game = None  # its process number
-        self.inside = self.lost = self.closing = False
+        self.inside = self.lost = self.closing = self.reopening = False
         self.read_so_far, self.log = 0, ""
 
     def say(self, text, percent=None, error=False):
@@ -126,7 +133,7 @@ class Session:
 
     def state(self):
         phase = "inside" if self.inside else "entering" if self.process else "stopped"
-        return dict(phase=phase, text=self.text, percent=self.percent, error=self.error, heavy=self.heavy)
+        return dict(phase=phase, text=self.text, percent=self.percent, error=self.error, heavy=self.heavy, map=self.map)
 
     def _environment(self, s, address):
         env = {k: v for k, v in os.environ.items() if k not in ("FR_MODE", "FR_MAP", "FR_MINUTES")}
@@ -163,6 +170,7 @@ class Session:
                 if os.path.exists(old):
                     os.remove(old)
             self._reset()
+            self.map = None if far(server) else chosen_map()
             self.process = run_game.module("launcher.run_game", log=os.path.basename(RUN_LOG), env=self._environment(s, address))
         self.say(t("progress.starting"), 5)
         self._look_for_heavy()
@@ -177,6 +185,13 @@ class Session:
                 self.say(t("error.internal", what=repr(e)), error=True)
         was_inside, driver = self.inside, driver_failed()
         self.process, self.inside = None, False
+        if self.reopening:  # the match goes on in a map that is only loaded on entering
+            for _ in range(20):  # the ports of the server of before
+                if not busy_ports(far(settings()["server"])):
+                    break
+                time.sleep(0.5)
+            problem = self.play(again=True)
+            return problem and self.say(problem, 0, True)
         if self.closing or was_inside and not driver:
             return self.say("", 0)
         if driver and self.failures < RETRIES:  # some graphics cards do it a few seconds after entering
@@ -214,7 +229,10 @@ class Session:
                 self.inside, self.log = True, ""
             if (text, percent) != (self.text, self.percent):
                 self.say(text, percent)
-        if " REFUSED " in helper:
+        if " REFUSED world" in helper:
+            self.reopening = True
+            threading.Thread(target=self.stop, args=(t("play.reopening"),), daemon=True).start()
+        elif " REFUSED " in helper:
             self.error or self.say(refusal(helper), 0, True)
         elif self.inside and " CUT_OFF " in helper and not self.lost:
             self.lost = True
@@ -225,13 +243,14 @@ class Session:
         from companion.prepare import ask
 
         ask(f"mode {mode} {arena}", patience=2)
+        self.map = arena
 
-    def stop(self):
+    def stop(self, why=None):
         """closes only the game opened by this launcher; run_game.py then closes the server"""
         if not self.process:
             return
         self.closing = True
-        self.say(t("play.closing"), 0)
+        self.say(why or t("play.closing"), 0)
         for _ in range(12):  # right after pressing PLAY it is not known yet which one it is
             if self.game or not self.process:
                 break

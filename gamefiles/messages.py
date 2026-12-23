@@ -6,11 +6,12 @@ op26 always appends in the game, so one table carries the identifiers of all of 
 import struct
 
 import paths
+from gamefiles import level
 from gamefiles.emulator import Emulator
 from gamefiles.wire import uid_memory
 
-WORLD = "1246CAC96373D7F60004B07352021EB0"  # holds the six maps
-MODE = "32D246155A84B74C000081A5896DB545"  # Domination; the server changes mode and map afterwards
+WORLD = next(iter(level.WORLDS))
+MODE = "32D246155A84B74C000081A5896DB545"  # Domination; the server changes world, mode and map afterwards
 ENVIRONMENT = "bc_lighting_template_daytime"
 NOON = 43200
 AGENT = "5844454649414E540000000000000001"  # the player's own character; with zero the game ignores what is addressed to it

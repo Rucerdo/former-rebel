@@ -30,7 +30,7 @@ def place(c, **d):
 
 
 c = con(hello=1, password="bad")
-assert b'"refused"' in c.recv(999) and c.recv(9) == b"" and P.delay("127.0.0.1", 0.1) is None
+assert b'"refused"' in c.recv(999) and c.recv(9) == b"" and P.wait_for("127.0.0.1", 0.1) is None
 c = con(p=[1, 2, 3])
 assert c.recv(9) == b""  # without greeting
 M = loadouts.fetch()
@@ -45,7 +45,7 @@ c = con(
     loadouts=M,
 )
 assert b'"welcome"' in c.recv(999)
-p = P.delay("127.0.0.1", 2)
+p = P.wait_for("127.0.0.1", 2)
 assert p.profiles.title.startswith("Pete long") and len(p.profiles.title) <= 20, p.profiles.title
 assert p.profiles.selection == dict(faction=2, loadout=13, ability=0, character=1, fittings={}, skins={}, outfits={}), p.profiles.selection
 assert (
@@ -75,10 +75,10 @@ c.close()
 time.sleep(0.3)
 assert not p.conn
 c = con(hello=1, password="abc")
-assert b'"welcome"' in c.recv(999) and P.delay("127.0.0.1", 1) is p and p.conn  # joining again
+assert b'"welcome"' in c.recv(999) and P.wait_for("127.0.0.1", 1) is p and p.conn  # joining again
 c.sendall(b"x" * 70000)
 time.sleep(0.3)
-assert P.delay("127.0.0.1", 0.1) is None
+assert P.wait_for("127.0.0.1", 0.1) is None
 # no answer in clear text
 s = socket.create_connection(("127.0.0.1", 21020))
 s.settimeout(3)
@@ -94,7 +94,7 @@ assert channel.proof("abc", "00" * 16, b"h") != channel.proof("abc", "11" * 16, 
 F = ["0a" * 7, "0b" * 7]
 C = [con(hello=1, title=n, sheet=f) for n, f in zip(("One", "Two"), F)]
 [c.recv(999) for c in C]
-assert [P.delay(f, 2).profiles.title for f in F] == ["One", "Two"]
+assert [P.wait_for(f, 2).profiles.title for f in F] == ["One", "Two"]
 from server.zstd_stream import Encoder
 
 

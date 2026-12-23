@@ -20,18 +20,43 @@ class NavMesh:
             j = json.load(f)
         self.V, self.T = j["v"], j["t"]
         self.E = {}
+        self.J = {}
         self.G = {}
         self.last = {}
         for a, b, *p in j["e"]:
             self.E.setdefault(a, []).append((b, p[:3], p[3:]))
             self.E.setdefault(b, []).append((a, p[:3], p[3:]))
         for a, b, *p in j.get("s", ()):
-            self.E.setdefault(a, []).append((b, p[:3], p[3:]))  # jumps between islands, one way only
+            self.J.setdefault(a, []).append((b, p[:3], p[3:]))  # jumps between islands, one way only
         for i, t in enumerate(self.T):
             P = [self.V[k] for k in t[:3]]
             for x in range(int(min(p[0] for p in P) // C), int(max(p[0] for p in P) // C) + 1):
                 for z in range(int(min(p[2] for p in P) // C), int(max(p[2] for p in P) // C) + 1):
                     self.G.setdefault((x, z), []).append(i)
+        self.traps = self.dead_ends()
+
+    def dead_ends(self):
+        """triangles one can drop into but not leave: from them there is no way to the largest part of the mesh"""
+        pending, largest = set(range(len(self.T))), []
+        while len(pending) > len(largest):
+            part = [pending.pop()]
+            for i in part:  # it grows while it is read
+                for j, _, _ in self.steps(i, False):
+                    if j in pending:
+                        pending.remove(j)
+                        part.append(j)
+            largest = max(largest, part, key=len)
+        into = {}
+        for i in range(len(self.T)):
+            for j, _, _ in self.steps(i):
+                into.setdefault(j, []).append(i)
+        leaves = set(largest)
+        for i in largest:
+            for j in into.get(i, ()):
+                if j not in leaves:
+                    leaves.add(j)
+                    largest.append(j)
+        return set(range(len(self.T))) - leaves
 
     def height(self, i, x, z):
         """height of triangle i at (x, z), or None if it falls outside"""
@@ -69,16 +94,30 @@ class NavMesh:
                     m = (d, i, [e[k] + (c[k] - e[k]) * 0.05 for k in range(3)])
         return m[1], m[2]
 
-    def steps(self, i):
+    def steps(self, i, jumps=True):
         """(neighbour triangle, ends of the crossing)"""
         t = self.T[i]
         for k in range(3):
             if t[3 + k] >= 0:
                 yield t[3 + k], self.V[t[k]], self.V[t[(k + 1) % 3]]
         yield from self.E.get(i, ())
+        if jumps:
+            yield from self.J.get(i, ())
 
-    def straight(self, a, b, ta=None):
-        """True if one can go in a straight line from a to b without leaving the mesh"""
+    def landing(self, i, p):
+        """the place of triangle i closest to p, seen from above, a little inside"""
+        P = [self.V[k] for k in self.T[i][:3]]
+        c = [sum(q[k] for q in P) / 3 for k in range(3)]
+        best = (9e9, c)
+        for a, b in zip(P, P[1:] + P[:1]):
+            dx, dz = b[0] - a[0], b[2] - a[2]
+            f = max(0, min(1, ((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / (dx * dx + dz * dz or 1)))
+            e = [a[k] + (b[k] - a[k]) * f for k in range(3)]
+            best = min(best, (math.hypot(e[0] - p[0], e[2] - p[2]), [e[k] + (c[k] - e[k]) * 0.1 for k in range(3)]))
+        return best[1]
+
+    def straight(self, a, b, ta=None, jumps=True):
+        """True if one can go in a straight line from a to b without leaving the mesh. jumps = climbing or dropping on the way is fine"""
         if ta is None:
             ta, a = self.ground(a, 1.0)
         if ta is None:
@@ -90,7 +129,7 @@ class NavMesh:
             if y is not None:
                 return abs(y - b[1]) < 2.0
             m = None
-            for j, p, q in self.steps(i):
+            for j, p, q in self.steps(i, jumps):
                 ex, ez = q[0] - p[0], q[2] - p[2]
                 d = dx * ez - dz * ex
                 if j == came_from or abs(d) < 1e-9:
@@ -128,7 +167,7 @@ class NavMesh:
             if g[k] + h(p) > cap:
                 continue
             for t, u, v in self.steps(k):
-                if t in ended:
+                if t in ended or t in self.traps and i not in self.traps:
                     continue
                 w = math.hypot(v[0] - u[0], v[2] - u[2])
                 r = min(0.5, 0.45 / w) if w else 0.5  # the body fits: the side is crossed leaving 45 cm
@@ -149,6 +188,8 @@ class NavMesh:
         P = [(b, j)]
         while k != i:
             r, q = came_from[k]
+            if all(t != k for t, _, _ in self.steps(r, False)):
+                P.append((self.landing(k, q), k))  # a jump: from the edge to where it lands
             P.append((q, r))
             k = r
         P.append((a, i))
@@ -157,11 +198,19 @@ class NavMesh:
         x = 0
         while x < len(P) - 1:  # the furthest point reachable in a straight line
             y = min(len(P) - 1, x + 24)
-            while y > x + 1 and not self.straight(P[x][0], P[y][0], P[x][1]):
+            while y > x + 1 and not self.straight(P[x][0], P[y][0], P[x][1], False):
                 y -= 1
             o.append(P[y][0])
             x = y
         return o
+
+    def nearest(self, p, fits, radius=12):
+        """the middle of the triangle closest to p that passes fits(point) and is not a dead end, or None"""
+        n = int(radius // C)
+        x, z = int(p[0] // C), int(p[2] // C)
+        near = {i for a in range(x - n, x + n + 1) for b in range(z - n, z + n + 1) for i in self.G.get((a, b), ()) if i not in self.traps}
+        middles = [[sum(self.V[k][axis] for k in self.T[i][:3]) / 3 for axis in range(3)] for i in near]
+        return min(filter(fits, middles), key=lambda c: math.dist(c, p), default=None)
 
     def random_point(self, p, radius=15):
         """a walkable spot closer than radius metres"""
@@ -171,7 +220,10 @@ class NavMesh:
             L = self.G.get((x + random.randint(-n, n), z + random.randint(-n, n)))
             if not L:
                 continue
-            P = [self.V[k] for k in self.T[random.choice(L)][:3]]
+            i = random.choice(L)
+            if i in self.traps:
+                continue
+            P = [self.V[k] for k in self.T[i][:3]]
             c = [sum(q[k] for q in P) / 3 for k in range(3)]
             if math.dist(c, p) < radius and abs(c[1] - p[1]) < 5:
                 return c

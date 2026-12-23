@@ -316,9 +316,9 @@ class Api:
 
         mode, arena = modes.chosen()
         mode, arena = d.get("mode", mode), d.get("map", arena)
-        if mode not in modes.MODES or arena not in modes.MAPS:
+        if mode not in modes.MODES or arena not in modes.MAPS or "map" in d and not modes.fits(mode, arena):
             raise UserError("error.map")
-        modes.store(mode, arena)
+        modes.store(mode, modes.closest(mode, arena))
         self.changed()
 
     def do_play(self, d):

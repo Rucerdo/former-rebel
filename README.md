@@ -15,7 +15,7 @@ This project comes from that affection and from nothing else. It is not a protes
 ## What you need
 
 - Windows 10 or 11, 64 bits.
-- **Your own installed copy of the game**, in its last version. If you have it, the installer recognises it. This project does not include it, does not say where to get it and does nothing without it.
+- **Your own installed copy of the game**, in its last version. If you have it, the installer recognises it. It is tested with the one whose `version.txt` reads `main_D6126914_C6126671_S6126854_1963_S3_1_CM5`. This project does not include it, does not say where to get it and does nothing without it.
 - About 1 GB free, and an internet connection the first time.
 
 ## Start
@@ -34,12 +34,12 @@ Guides: [playing](docs/PLAYING.md) · [hosting a server](docs/HOSTING.md) · [ho
 
 ## What works
 
-- Three modes (Domination, Occupy, Zone Control) on six maps, up to 12 players, with bots that fill the gaps.
+- Three modes (Domination, Occupy, Zone Control) on 32 maps, up to 12 players, with bots that fill the gaps.
 - The 37 weapons with their attachments and skins, nine factions with their characters, outfits, abilities and ultras.
 - The original menus for changing loadout and faction between lives, scoreboard, score notices, medals and end screens.
 - Windows in English, Spanish, French, German, Italian and Brazilian Portuguese.
 
-It is young software: so far everything has been tested on a single computer, not yet between two over a real network. [Reports](../../issues) are very welcome.
+It is young software: so far everything has been tested on a single computer, not yet between two over a real network. Of the maps, only Midway, Daytona, Zoo, Times Square, Meltdown and Signal have been played; the other 26 are new and have only been checked without the game. [Reports](../../issues) are very welcome.
 
 ## What it changes on your computer
 

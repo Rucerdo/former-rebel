@@ -70,7 +70,7 @@ run_for(61)
 assert Z["A"]["owner"] == 0 and p.points == [1, 0] and p.until == q + 90 and Z["C"]["locked"]
 me[0] = en("B")
 run_for(61)
-assert c.phase == 1 and not Z["C"]["locked"] and Z["E"]["locked"]
+assert c.phase == 1 and not Z["C"]["locked"] and Z["D"]["locked"] and Z["E"]["locked"]
 for k in ("C", "D", "E"):
     me[0] = en(k)
     run_for(60.5)

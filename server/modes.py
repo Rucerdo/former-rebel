@@ -16,10 +16,10 @@ MAPS = tables.maps()
 
 
 class Domination(Capture):
-    """Three zones at once. These maps are linear and did not have it: their zones A, C and E are used (own adaptation)"""
+    """Three zones at once. The linear maps did not have it: their zones A, C and E are used (own adaptation)"""
 
     def charge(self):
-        for n, k in enumerate("ACE"):
+        for n, k in enumerate(self.arena["domination"]):
             self.place(**self.arena["zones"][k], letter=n + 1)
         super().charge()  # and the ones placed by hand
 
@@ -32,8 +32,9 @@ class Occupy(Capture):
 
     def charge(self):
         self.roles()
-        self.order = list("ABCDE")
-        random.shuffle(self.order)
+        self.order = list(self.arena["occupy"])
+        if self.arena["phases"]:  # a linear map: it did not have this mode, nor an order
+            random.shuffle(self.order)
         self.n = 0
         self.place(**self.arena["zones"][self.order[0]], letter=4)
         self.changes_at = None  # the clock starts with the match
@@ -63,7 +64,7 @@ class Occupy(Capture):
                 self.start_up()
             elif self.watch() >= self.changes_at:  # remove one and place another: the game does not move zones
                 self.take_off()
-                self.n = (self.n + 1) % 5
+                self.n = (self.n + 1) % len(self.order)
                 self.place(**self.arena["zones"][self.order[self.n]], letter=4)
                 self.start_up()
         super().turn()
@@ -80,6 +81,21 @@ MODES = {
 }
 
 
+def fits(mode, arena):
+    """whether that mode can be played on that map"""
+    return mode in MODES and arena in MAPS and mode in MAPS[arena]["modes"]
+
+
+def closest(mode, arena):
+    """that map, or the first one where the mode can be played"""
+    return arena if fits(mode, arena) else next(a for a in MAPS if fits(mode, a))
+
+
+def same_world(a, b):
+    """the game only loads another world when it joins a match"""
+    return MAPS[a]["world"] == MAPS[b]["world"]
+
+
 def chosen():
     """(mode, map) to start with"""
     try:
@@ -88,7 +104,8 @@ def chosen():
     except (OSError, ValueError):
         v = {}
     m, p = os.environ.get("FR_MODE") or v.get("mode"), os.environ.get("FR_MAP") or v.get("arena")
-    return m if m in MODES else "domination", p if p in MAPS else "midway"
+    m = m if m in MODES else "domination"
+    return m, closest(m, p if p in MAPS else "midway")
 
 
 def store(mode, arena):
@@ -104,6 +121,7 @@ def create(mode, arena, send, uid_table, pvp, where, **k):
     pvp.kills = False
     z = group(send, uid_table, pvp, where, **k)
     z.arena = MAPS[arena]
+    z.returns = z.arena["returns"].get(mode, [])
     return z
 
 
@@ -115,24 +133,16 @@ def uid_bytes(u):
     return varint(int(u[16:], 16)) + varint(int(u[:16], 16))
 
 
-CHUNKS = {
-    "foundry": 0,
-    "signal": 1,
-    "times": 2,
-    "daytona": 3,
-    "zoo": 4,
-    "midway": 6,
-}  # variant of each map in the index of navigation meshes of the level (key 1)
-
-
 def op335(arena):
     """Active layer of the navigation mesh: [key, variant]. Without it the game does not load the mesh and climbing is impossible (the ledges come from there)"""
-    return b"\1\1" + varint(CHUNKS[arena])
+    key, variant = MAPS[arena]["mesh"]
+    return b"\1" + varint(key) + varint(variant)
 
 
 def change_table(b, mode, arena):
-    """Puts mode and map in the op26 table generated with Domination and Times Square"""
-    for a, n in zip((MODES["domination"][1], MAPS["times"]["uid"]), uids(mode, arena)):
+    """Puts world, mode and map in the op26 table generated with Domination and Times Square"""
+    first = MAPS["times"]
+    for a, n in zip((first["world"], MODES["domination"][1], first["uid"]), (MAPS[arena]["world"], *uids(mode, arena))):
         assert b.count(uid_bytes(a)) == 1
         b = b.replace(uid_bytes(a), uid_bytes(n))
     return b

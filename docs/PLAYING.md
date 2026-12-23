@@ -24,7 +24,7 @@ When there is a new version, the launcher shows it at the top. Press it to see w
 - **Factions:** character, outfit and ability.
 - **Profile:** name, avatar and language.
 
-With the match open, skins and outfits change at once; weapons, attachments and faction, when you respawn. **Change match** moves to another mode or map without restarting.
+With the match open, skins and outfits change at once; weapons, attachments and faction, when you respawn. **Change match** moves to another mode or map without restarting; for some maps the game closes and opens again by itself, and the launcher says so before.
 
 ## Joining somebody's server
 

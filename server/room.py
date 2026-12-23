@@ -316,6 +316,7 @@ class Room:
         self.devices = set()
         self.phase = None
         self.living = True
+        self.over = False  # the match goes on in another world: a new room
         self.failures = 0
         self.send = Broadcaster(self)
         self.uid_table = lambda: self.n
@@ -497,7 +498,7 @@ class Room:
             self.scoreboard.outside(h.u)
             self.share_out()
         self.log(f"[ROOM] {h.title} leaves ({len(self.J)} connected)")
-        self.living = bool(self.J)
+        self.living = bool(self.J) and not self.over
 
     # --- running
     def run(self):
@@ -541,10 +542,16 @@ class Room:
         return bool(n)
 
     def change(self, mode, arena):
-        """another mode or map without reloading (all six are in the same level)"""
-        self.mode, self.arena = mode, arena
+        """another mode or map. Those of the same world, without reloading; for another one everybody has to join again, which their launcher does by itself"""
         modes.store(mode, arena)
         "FR_MODE" in os.environ and os.environ.update(FR_MODE=mode, FR_MAP=arena)
+        if not modes.same_world(self.arena, arena):
+            self.log(f"[ROOM] {mode} on {arena}: another world, everybody joins again")
+            self.over, self.living = True, False
+            for h in self.J:
+                admin.kick(h, "world", "")
+            return
+        self.mode, self.arena = mode, arena
         self.zones.take_off()
         i = self.n
         for e in self.E:

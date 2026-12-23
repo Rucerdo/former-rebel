@@ -38,12 +38,20 @@ Without a file it uses `state/server.json`, created the first time:
 |---|---|
 | `title`, `password` | Name and password (empty: none) |
 | `listen` | Address it listens on: `127.0.0.2` only this computer, `0.0.0.0` the whole network |
-| `mode`, `arena` | `domination`, `occupy` or `zonecontrol`; `midway`, `daytona`, `zoo`, `times`, `foundry` or `signal` |
+| `mode`, `arena` | `domination`, `occupy` or `zonecontrol`; the short name of the map (below) |
 | `rotation` | `[["domination", "zoo"], …]`; empty repeats the same map |
 | `minutes`, `limit`, `warmup` | Duration and points (`null`: those of the mode); seconds of warm-up |
 | `seats`, `teams` | Players at once (up to 12); `share_out` or `together` against the bots |
 | `allies`, `rivals`, `level`, `rival_faction` | Bots: size of the teams, difficulty 1–3, faction or `-1` for any |
 | `master` | Address of the master server to announce it on (empty: none) |
+
+**Maps**, in three groups. Within a group the match changes map at once; to go to another group, everybody's game closes and opens again by itself, which takes about a minute.
+
+- `midway`, `daytona`, `zoo`, `times`, `foundry`, `signal`, `jorvik`
+- `arena`, `attica`, `dumbo`, `echelon`, `emporium`, `liberty`, `mayday`, `nudleplex`, `pueblito`, `showtime`, `clubhouse`, `rockefeller`, `waterfront`, `airspace`, `mykonos`, `barrio`
+- `westend`, `forest`, `killstar`, `razia`, `skellcity`, `carlyle`, `skellcomplex`, `esperanza`, `himalaya`
+
+Zone Control is only played on `midway`, `daytona`, `zoo`, `times`, `foundry`, `signal`, `jorvik`, `skellcomplex`, `esperanza` and `himalaya`.
 
 ## Master server
 
