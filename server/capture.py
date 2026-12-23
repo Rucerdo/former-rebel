@@ -24,7 +24,8 @@ BIT = {NORMAL: 23, CONTROL: 24}
 
 
 def op43(i, pos, owner, capture, progress, visible=True, locked=False, letter=1, kind=NORMAL):
-    """i = position in the op26 table of the first of its two identifiers. letter: 1 A, 2 B, 3 C, 4 star, 0 empty"""
+    """i = position in the op26 table of the first of its two identifiers. letter: 1 A, 2 B, 3 C, 4 star, 0 empty.
+    The last value is the team the progress belongs to: a neutral zone being taken without it hides its edge"""
     return (
         b"\3"
         + varint(1 << BIT[kind])
@@ -38,7 +39,7 @@ def op43(i, pos, owner, capture, progress, visible=True, locked=False, letter=1,
         + b"\0"
         + struct.pack("<f", progress)
         + zz(letter)
-        + (varint(0) + zz(NOBODY) + zz(NOBODY) + zz(0) + zz(0) if kind == CONTROL else zz(NOBODY) + zz(NOBODY))
+        + (varint(0) + zz(NOBODY) + zz(NOBODY) + zz(0) + zz(0) if kind == CONTROL else zz(NOBODY) + zz(capture))
     )
 
 

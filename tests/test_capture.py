@@ -120,6 +120,19 @@ for (a, b), x in D.items():
 L = [(a, b, x) for a, b, x in o if a == 43]
 m = e.parse(43, L[0][1])[0]
 assert e.read(m + 0x44C, 1) == b"\0"  # never postponed
+# the teams the edge reads from a zone, once the game's own code has copied the message into it: 12 = nobody
+for owner, taking, teams in ((12, 12, (12, 12, 12)), (12, 0, (0, 0, 12)), (12, 1, (1, 1, 12)), (1, 0, (1, 0, 1)), (0, 12, (0, 12, 0))):
+    m = e.parse(43, op43(3, (1, 2, 3), owner, taking, 0.25))[0]
+    zone, team = e.allocate(0x200), e.allocate(16)
+    e.write(zone, bytes(0x200))
+    e.write_u64(zone, e.base + 0x47140F0)
+    e.write_u32(zone + 0x28, 5)
+    e.call(0xFA9BC0, zone, e.read_u64(m + 0x140 + 0x20 * 18 - 8) - 0x28)
+    seen = []
+    for read in (0xF84C40, 0xF84C60, 0xF84BF0):  # whose the zone or its progress is, who is taking it, whose it is
+        e.call(read, zone, team)
+        seen.append(e.read_u32(team))
+    assert tuple(seen) == teams, (owner, taking, seen)
 # the visible edge: a wall for each side, that ends where the next one begins, tied to its zone
 for M in modes.MAPS.values():
     for z in M["zones"].values():
