@@ -9,6 +9,7 @@
 - The ultra of Echelon lasts its 10 seconds: the game cut it halfway.
 - The edge of the capture zones is drawn on the ground.
 - Bots no longer glide down from high places, stop in the middle of a jump or stay on top of things.
+- The installer no longer fails while reading the game on computers where Windows has Control Flow Guard on for Python (#1).
 - The library placed in the game folder only works with this game: any other program that tries to load it is refused.
 - After updating, the launcher asks to prepare the game again: press **Install**. It takes about two minutes.
 

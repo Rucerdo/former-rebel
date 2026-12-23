@@ -6,7 +6,7 @@ op26 always appends in the game, so one table carries the identifiers of all of 
 import struct
 
 import paths
-from gamefiles import level
+from gamefiles import guard, level
 from gamefiles.emulator import Emulator
 from gamefiles.wire import uid_memory
 
@@ -148,5 +148,6 @@ def build(first_map="times"):
 
 
 if __name__ == "__main__":
+    guard.leave()
     for number, data in build():
         print(number, len(data) // 2, "bytes")
