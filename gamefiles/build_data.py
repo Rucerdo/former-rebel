@@ -17,6 +17,7 @@ CHARACTERS = "battlecat/game system data/juice/faction/faction_characters.juice"
 LOADOUTS = "pegasus/game system data/juice/class/player_default_loadouts.juice"
 MAP_SHEETS = "hunter/game system data/juice/organizedpvp/"
 MAP_LAYERS = "pegasus/game system data/juice/organizedpvp/pvpmapweather.juice"
+ULTRAS = "battlecat/skillscript/skill_ultimate_"
 PACKS = "hunter/localization/packages/"
 LANGUAGES = {
     "en": "english", "es": "spanish", "es-419": "latam", "fr": "french", "de": "german", "it": "italian", "pt-BR": "brazilianportuguese", "pl": "polish", "ru": "russian",
@@ -28,6 +29,8 @@ STYLE = re.compile(r"<[^>]+>")
 
 def _wanted(name):
     if name.endswith((".locpack", ".mskillscriptjuice", ".menvironment", ".mpvpmap")) or name in (WEAPONS, FACTIONS):
+        return True
+    if name.startswith(ULTRAS) and name.endswith(".mskillscriptgraph"):
         return True
     return "/juice/" in name or name.startswith(tuple(map(level.folder, level.WORLDS))) or nav.INDEX.fullmatch(name)
 
@@ -238,7 +241,30 @@ class Builder:
             }
 
         by_mode = {self.lib.value(x, "myPvPGameModeType"): events(x) for x in self.lib.items(charge, "myUltimateChargeDataForGameModeList")}
-        return {"most": int(self.lib.value(rules, "myDefaultUltimateMaxCharge")), "always": events(charge), "modes": by_mode}
+        return {"most": int(self.lib.value(rules, "myDefaultUltimateMaxCharge")), "always": events(charge), "modes": by_mode, "pulses": self.pulses()}
+
+    def pulses(self):
+        """{script of an Ultra: node of the script it runs that looks for rivals again and again, and waits for the server each time}"""
+
+        def numbered(x):
+            """the low numbers come in a list; the high ones, apart"""
+            pairs = [(i, n) for i, n in enumerate(x) if n] if isinstance(x, list) else [(int(i), n) for i, n in x.items() if i != ""]
+            return pairs + (numbered(x[""]) if isinstance(x, dict) and "" in x else [])
+
+        def nodes(name):
+            root = next(x for x in reversed(bv2.read(self.archive.read(name))) if isinstance(x, dict) and "nodesById" in x)
+            return numbered(root["nodesById"])
+
+        of = lambda name, kind: [(i, n) for i, n in nodes(name) if n["type"] == "SkillScript:" + kind]
+        table = {}
+        for name in self.archive:
+            if not name.startswith(ULTRAS) or not name.endswith("_equip.mskillscriptgraph"):
+                continue
+            runs = [n["filename"].replace("juice", "graph").lower() for _, n in of(name, "RunSkillScript")]
+            if len(runs) == 1 and runs[0] in self.archive:  # the server knows the name of the first script one runs, not of the others
+                for i, _ in of(runs[0], "CreatePulse"):
+                    table[SCRIPT.search(self._source(name.replace("graph", "juice")))[2]] = i
+        return table
 
     def maps(self):
         """Uid, name, pictures and layers of the maps, and which navigation mesh is theirs."""

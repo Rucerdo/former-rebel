@@ -100,7 +100,7 @@ def heal(m, health=None, h=None):
 def confirm_ability(m, n, seen_uids):
     """op40: the client tells that an ability starts (4 inline UIDs: owner, definition x2, execution). Sending it back confirms it; otherwise it is
     undone after a few seconds. The UIDs have the same bytes as in op26, so it is enough to add the new ones to the table (size n) and use their indices.
-    seen_uids: {uid: index} of the connection. Returns (op26 or None, op40, definition)"""
+    seen_uids: {uid: index} of the connection. Returns (op26 or None, op40, definition, execution)"""
     p = 1
     u = []
     for _ in range(4):
@@ -119,6 +119,7 @@ def confirm_ability(m, n, seen_uids):
         b"\0" + varint(len(fresh_ones)) + b"".join(fresh_ones) if fresh_ones else None,
         varint(AGENT) + b"".join(varint(seen_uids[x]) for x in u[1:]) + b"\0" * 7,
         u[1],
+        u[3],
     )
 
 
@@ -416,6 +417,12 @@ def _session(conn, log, pu, h, S):
             return S.send(op, body, tag)
         h.send_out(op, body)
         tag and log(f"[GAME] -> {tag} {msg(op, body).hex()}")
+
+    def place(uid):
+        """puts a UID (as in op26) in the table and says where"""
+        i = uid_table()
+        send(26, b"\0\1" + uid, "op26 what the ability runs")
+        return i
 
     shots = set()  # impacts already counted
     charge = h.ultra = Ultra(send, lambda: pending.insert(0, (0, ultra_script())), lambda: S.mode, lambda t: log(f"[GAME] {t}"))
@@ -937,6 +944,7 @@ def _session(conn, log, pu, h, S):
                 send(40, k[1], "op40 confirms ability")
                 if k[2] == ultra_script():
                     charge.used()
+                    charge.runs(U[1], k[3], place)
                 elif COOLDOWN:
                     pending.append((time.time() + COOLDOWN, k[2]))
                 pending.sort()

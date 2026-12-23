@@ -1,7 +1,12 @@
 """Charge of the Ultra (server/ultra.py): what fills it, how fast, and what happens on using it."""
 
+import struct
+
+from gamefiles.emulator import Emulator
 from server import tables
 from server import ultra as U
+from server.match_state import varint
+from server.proxy import rd_varint
 
 T = [100.0]
 S, fresh, said = [], [], []
@@ -118,3 +123,33 @@ U.SECONDS = "0"
 run(u, 0.1)
 assert u.points == u.most
 U.SECONDS = None
+
+# the goggles look for rivals all the time and the game puts them away if the server does not answer
+low, high = lambda b: rd_varint(b, 0)[0], lambda b: rd_varint(b, rd_varint(b, 0)[1])[0]
+name = varint(0xFB2891005938) + varint(0x937885056B2C2A66)
+assert (low(U.child(name)), high(U.child(name))) == (0xFB28A422D9E1, 0x937885056B2C2A66), "as the game names it"
+script, node = next(iter(tables.load("ultra")["pulses"].items()))
+u = new()
+u.points = 2000.0
+u.used()
+placed = []
+u.runs(script, name, lambda b: placed.append(b) or 300)
+S.clear()
+run(u, 10, holds=True)
+run(u, 5)
+assert placed == [U.child(name)]
+looks = [b for o, b in S if o == 358]
+assert 19 <= len(looks) <= 21 and set(looks) == {U.op358(300, node)}, len(looks)
+u.used()
+u.runs("0" * 32, name, placed.append)
+S.clear()
+run(u, 10, holds=True)
+assert len(placed) == 1 and not S, "the other Ultras wait for nothing"
+
+# and the game reads the answer
+e = Emulator()
+e.uids = [bytes(16)] + [struct.pack("<QQ", 0xDD, i) for i in range(1, 400)]
+m, ok, valid, left = e.parse(358, U.op358(300, node))
+assert (ok, valid, left) == (True, 1, 0)
+assert e.read_u32(m + 0x40) == node and e.read(m + 0x30, 16) == e.uids[300]
+assert (e.read_u32(m + 0x18), e.read(m + 0x48, 1)) == (1, b"\0"), "of a character, as the game writes it: without that it drops it"

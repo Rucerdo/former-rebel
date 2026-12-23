@@ -7,17 +7,30 @@ import time
 from server import tables
 from server.capture import NOBODY, inside
 from server.match_state import varint, zz
+from server.proxy import rd_varint
 
 SECONDS = os.environ.get("FR_ULTRA")
 NAMES = {"domination": "Domination", "occupy": "GameMode_101", "zonecontrol": "Control2"}  # our modes, as the rules of the game call them
 QUIET = 12  # seconds without telling the charge after using one that is not held in the hand
 LASTS = 45  # seconds until its new copy: the longest one lasts 40
 AFTER = 3  # the same after putting away one that is held
+LOOKS = 0.5  # seconds between two looks for rivals of the goggles
 
 
 def op17(points):
     """property 38 of the character: points of the Ultra. 2 = index of the character, 2 = block of properties"""
     return b"\2\2" + varint(1 << 38) + zz(points)
+
+
+def child(execution):
+    """name of the first script that another one runs, from its own (two varints, as in op26): the game works it out in the same way"""
+    low, p = rd_varint(execution, 0)
+    return varint(low >> 32 << 32 | low * 100 + 1 & 0xFFFFFFFF) + execution[p:]
+
+
+def op358(i, node):
+    """answer of the server to that node of the script i (index of its name in the UID table); the first 2 = its owner is a character, without it the game drops it"""
+    return b"\2\2" + varint(i) + zz(node) + b"\0\0"
 
 
 def doing(z, team, mode=None):
@@ -45,6 +58,7 @@ class Ultra:
         self.owned = self.held = False
         self.began = self.renews = None  # when it was used and when the spent copy is changed for a new one
         self.told = self.t = watch()
+        self.looks = None  # [node, index of its script, time of the next answer]
         self.last = {}
 
     def worth(self, event):
@@ -79,6 +93,19 @@ class Ultra:
         self.began, self.renews = t, t + LASTS
         self._show(t)
 
+    def runs(self, script, execution, place):
+        """that script of the Ultra begins (uid and name of this execution); place(name) = puts it in the UID table and says where.
+        The goggles look for rivals twice a second and wait 5 s for an answer to each look: without the first one the game puts them away halfway"""
+        node = self.rules.get("pulses", {}).get(script)
+        self.looks = None if node is None else [node, place(child(execution)), self.watch() + LOOKS]
+
+    def _answer(self, t, holds):
+        if not holds and t - self.began > 1:
+            self.looks = None
+        elif t >= self.looks[2]:
+            self.looks[2] += LOOKS
+            self.send(358, op358(self.looks[1], self.looks[0]), "op358 answer to a look of the goggles")
+
     def _spent(self, t, holds):
         """the meter of the game follows the bullets of the copy: a used one never fills again"""
         if holds:
@@ -96,6 +123,8 @@ class Ultra:
         dt, self.t = min(1, t - self.t), t
         if not self.owned:
             return
+        if self.looks:
+            self._answer(t, holds)
         if self.renews:
             self._spent(t, holds)
         if playing and pos:
