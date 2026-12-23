@@ -496,15 +496,15 @@ class Effects:
         }
 
     def touches(self, u, d, uid):
-        """you hit a device of a rival"""
+        """you hit a device of a rival. 2 = and you break it"""
         c = next((c for e in self.active for c in e.C if c.i is not None and uid.get(c.i) == u), None)
         if not c:
             return False
         c.health -= d
-        if c.health <= 0:
-            c.ended = 0
-            c.broken = True
-        return True
+        if c.health > 0:
+            return 1
+        c.ended, broken, c.broken = 0, getattr(c, "broken", False), True
+        return 1 if broken else 2
 
     def turn(self):
         t = self.watch()

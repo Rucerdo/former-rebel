@@ -382,7 +382,8 @@ assert g.L[0].health > 60 or math.dist(ef.C[0].pos, g.L[0].pos) < 5
 g, ef, H = attacking("landmine", (0, 0, 13), s=0.2)
 U = {ef.C[0].i: "X" * 32}
 assert ef.targets(U) == {"X" * 32: dict(i=ef.C[0].i, health=40)}
-assert ef.touches("X" * 32, 50, U)
+assert not ef.touches("Y" * 32, 50, U)
+assert [ef.touches("X" * 32, 25, U) for _ in range(3)] == [1, 2, 1]
 run_for(ef, 1)
 assert not H and not ef.C
 g, ef, q = mount((0, 0, 12))

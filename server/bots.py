@@ -229,7 +229,7 @@ class Human:
         )  # their kills in a row; next notice for defending; what the last hit was made with and whether it was in the head
         self.attacker = None
         self.touched = {}  # where whoever just hit them is; who hit them and when
-        self.announcer = self.medals = None
+        self.announcer = self.medals = self.ultra = None
         self.hidden = lambda bot: False
         self.health = 100
 
@@ -646,6 +646,8 @@ class Bots:
                 h.announcer.zero()
             if h.medals:
                 h.medals.zero()
+            if h.ultra:
+                h.ultra.zero()
 
     def footing(self, z):
         """a spot of the zone where one can stand: the middle of some is over an object"""
@@ -720,6 +722,10 @@ class Bots:
                 B.append(STREAK)
             if k.announcer:
                 p = k.announcer.grant(KILL, title, B)
+            if k.ultra:
+                k.ultra.add("Kill")
+                for bonus, event in ((OFFENSIVE, "KillOffensiveBonus"), (DEFENSIVE, "KillDefensiveBonus")):
+                    bonus in B and k.ultra.add(event)
         if F:
             F.kill(
                 killer,
@@ -737,6 +743,8 @@ class Bots:
                 h = self.human(u)
                 if h and h.medals:
                     h.medals.assisted()
+                if h and h.ultra:
+                    h.ultra.add("DamageAssist")
                 F.add_up(u, assists=1, points=h.announcer.grant(ASSIST, title) if h and h.announcer else 50)
         if v:
             v.touched = {}
@@ -758,6 +766,8 @@ class Bots:
                 continue
             if h.medals:
                 h.medals.zone()
+            if h.ultra:
+                h.ultra.add("Captured")
             self.scoreboard.add_up(h.u, zones=1, points=h.announcer.grant(CAPTURED) if h.announcer else 200)
 
     def yours(self, u, d, weapon=None, head=False, ability_id=None, who=None):

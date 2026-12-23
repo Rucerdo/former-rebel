@@ -5,6 +5,7 @@
 - 26 more maps, 32 in all, for every mode they were made for. On going to a map of another part of the game, it closes and opens again by itself.
 - Zone Control on Midway uses its real order: two zones, then one, then two.
 - After dying you come back near your team and away from the rivals, at the points each map has for that.
+- The ultra charges with the rules of the game: kills, assists, breaking devices and playing for the objective, instead of filling on its own in a minute.
 - Bots no longer glide down from high places, stop in the middle of a jump or stay on top of things.
 - After updating, the launcher asks to prepare the game again: press **Install**. It takes about two minutes.
 

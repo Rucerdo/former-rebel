@@ -226,6 +226,20 @@ class Builder:
                 table[x.child("myMap").target.lower()] = full, light
         return table
 
+    def ultra(self):
+        """What charges the Ultra: {most, always: {event: [points, least seconds between two]}, modes: {mode: the same}}"""
+        rules = self.lib.by_kind["UltimateSettings"][0]
+        charge = rules.child("myUltimateChargeSettings")
+
+        def events(x):
+            of = lambda e, field, default: float(self.lib.value(e, field, default))
+            return {
+                self.lib.value(e, "myEventType"): [of(e, "myChargeValue", 0), of(e, "myInterval", 1)] for e in self.lib.items(x, "myUltimateChargeDataList")
+            }
+
+        by_mode = {self.lib.value(x, "myPvPGameModeType"): events(x) for x in self.lib.items(charge, "myUltimateChargeDataForGameModeList")}
+        return {"most": int(self.lib.value(rules, "myDefaultUltimateMaxCharge")), "always": events(charge), "modes": by_mode}
+
     def maps(self):
         """Uid, name, pictures and layers of the maps, and which navigation mesh is theirs."""
         table, layers, meshes = {}, self.layers(), {}
@@ -259,7 +273,7 @@ def build(tell=print):
     attachments, maps = b.attachments(), b.maps()
     tables = {
         "attachments": attachments, "weapons": b.weapons(attachments), "skins": b.skins(), "outfits": b.outfits(), "loadouts": b.loadouts(), "factions": b.factions(),
-        "medals": b.medals(), "scripts": b.scripts(), "environments": b.environments(), "texts": b.texts(),
+        "medals": b.medals(), "scripts": b.scripts(), "environments": b.environments(), "ultra": b.ultra(), "texts": b.texts(),
     }  # fmt: skip
     tell("maps")
     tables["maps"], tables["doors"] = level.build(archive, maps)

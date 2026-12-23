@@ -25,6 +25,7 @@ from server.match_state import IN_GAME
 from server.op_names import NAMES
 from server.placement import Placement
 from server.scoreboard import ALIVE, DEAD, I_AM
+from server.ultra import Ultra
 
 
 def msg(op, body=b""):
@@ -144,15 +145,6 @@ def cooldown(defraw, n, k):
     return (b"\0\2" + varint(0x3000 + 2 * k) + per + varint(0x3001 + 2 * k) + per, b[:2] + varint(n) + b[i:j] + varint(n + 1) + b[k2:])
 
 
-ULTRA = float(os.environ.get("FR_ULTRA", "60"))  # seconds to charge the Ultra from 0 to 100 % (0 = always full)
-ULTRA_MAX = 2000
-
-
-def charge_ultra(points):
-    """op17, property 38 (mask 1<<38): points of the Ultra. 2 = index of the character, 2 = block of properties"""
-    return b"\2\2" + varint(1 << 38) + zz(points)
-
-
 def extra_health(n):
     """op17, property 15: health above 100, in blue"""
     return b"\2\2" + varint(1 << 15) + zz(n)
@@ -175,9 +167,10 @@ def side(i):
     return b"\2\2" + varint(1 << 9) + varint(i)
 
 
-def is_ultra(defraw):
+def ultra_script():
+    """definition of the Ultra this player carries, as it goes in the messages, or None"""
     u = profiles.cooldowns().get("ultra")
-    return bool(u) and defraw == varint(int(u[16:], 16)) + varint(int(u[:16], 16))
+    return varint(int(u[16:], 16)) + varint(int(u[:16], 16)) if u else None
 
 
 HEAD = varint(0x2FC88BF3E) + varint(0x84B8EF74504F4CAB)  # area of the body that comes with the impact (torso = ...0312743AFF)
@@ -425,8 +418,8 @@ def _session(conn, log, pu, h, S):
         tag and log(f"[GAME] -> {tag} {msg(op, body).hex()}")
 
     shots = set()  # impacts already counted
-    ultra = None
-    tic = 0  # points of the Ultra (None = not owned yet) and time of the last notice
+    charge = h.ultra = Ultra(send, lambda: pending.insert(0, (0, ultra_script())), lambda: S.mode, lambda t: log(f"[GAME] {t}"))
+    hand = [None]  # weapon in the hand
     reader = h.pos = pu
     phase = None
     gates = Doors(send, uid_table, S.arena, reader)
@@ -540,7 +533,9 @@ def _session(conn, log, pu, h, S):
         h.hidden = ef.hidden
 
     def blow(u, d, what, weapon=None):
-        if not ef.touches(u, d, S.ap):
+        device = ef.touches(u, d, S.ap)
+        device == 2 and charge.add("SkillDestroyed")
+        if not device:
             rv.yours(u, d, weapon, what == "head", who=h)
 
     player_weapon = [None, 0, None, []]  # the one picked up from the ground; time and message of its ammo; its attachments
@@ -641,12 +636,10 @@ def _session(conn, log, pu, h, S):
         weapon = lambda u, slot_index: give_weapon(e, u, slot_index)
 
         def rest():
-            nonlocal grenade, ultra, tic
+            nonlocal grenade
             g = carry_to(equipment.abilities, e)()
             pending.clear()
-            if fac:
-                ultra = 0
-                tic = 0
+            charge.delivered(bool(fac))
             if g:
                 grenade = [g, 0]
                 send(17, ammo_of(g, 1), "op17 grenade ready")
@@ -676,6 +669,7 @@ def _session(conn, log, pu, h, S):
         spot = spawn_point()
         send(155, respawn(spot), "op155 respawn")
         alive = False
+        hand[0] = None
         h.double.take_off()
         delay = 1
         if menus.fresh or menus.edited or given[0] and given[0] != attachments.selection():
@@ -718,7 +712,7 @@ def _session(conn, log, pu, h, S):
 
     def turn():
         """what is due even if the game sends nothing"""
-        nonlocal phase, ultra, tic, uses
+        nonlocal phase, uses
         if waiting and time.time() >= waiting[0][0] and not room.reserved():
             waiting.pop(0)[1]()
         if alive:
@@ -761,15 +755,12 @@ def _session(conn, log, pu, h, S):
                 send(153, r[1], "op153 recharge ability")
         if death[0] and time.time() >= death[0]:
             back()  # to its spawn; the op3 of receive() gives the health once its orders carry the new position
-        if ultra is not None and time.time() - tic >= 1 and (ultra < ULTRA_MAX or not tic):
-            if tic:
-                ultra = min(ULTRA_MAX, ultra + (ULTRA_MAX * (time.time() - tic) / ULTRA if ULTRA else ULTRA_MAX))
-            tic = time.time()
-            send(17, charge_ultra(int(ultra)), f"op17 Ultra {int(ultra)}/{ULTRA_MAX}")
+        own = tables.abilities().get(str(player_faction[0]))
+        charge.turn(h.lives() and pvp.stage == IN_GAME, S.zones.Z, h.pos(), h.team, bool(own) and hand[0] == own["ultra"]["object"])
 
     def handle(l):
         """one order (admin window, companion, tests)"""
-        nonlocal tp, spot, grenade, ultra, tic
+        nonlocal tp, spot, grenade
         a = l.split()
         if not a:
             return
@@ -826,8 +817,7 @@ def _session(conn, log, pu, h, S):
         elif a[0] == "kill":
             pvp.point(int(a[1]))  # kill TEAM: one point for that team
         elif a[0] == "ultra":
-            ultra = float(a[1])
-            tic = 0  # ultra POINTS: starts charging from there
+            charge.points = float(a[1])  # ultra POINTS: goes on from there
         elif a[0].isdigit():  # loose message: only to this game
             b = bytes.fromhex(a[1] if len(a) > 1 else "")
             send(int(a[0]), b, f"op{a[0]} INJECTED")
@@ -842,7 +832,7 @@ def _session(conn, log, pu, h, S):
 
     def receive(m):
         """one message of the game"""
-        nonlocal joined, started, alive, ready, delay, tp, ultra, tic
+        nonlocal joined, started, alive, ready, delay, tp
         if m and m[0] == 0 and not joined:  # only the request to enter; later op0 is match traffic
             joined = True
             send(2, CONNECTION_ID + b"\0", "op2 connection accepted")
@@ -859,6 +849,7 @@ def _session(conn, log, pu, h, S):
                 if o in (26, 147):
                     send(o, b, f"op{o} {t}")
         elif started and m and m[0] == 2:  # movement orders: without confirmation the game stops at 300
+            hand[0] = room.read_weapon(m) or hand[0]
             for u, zone in impacts(m, shots, rv.targets(h.team) | ef.targets(S.ap, h.team)):
                 head_bytes = HEAD in zone
                 con = weapon_of_shot(m)
@@ -938,22 +929,14 @@ def _session(conn, log, pu, h, S):
             log(f"[GAME] ability {U[1]} {U[2] if U[2] != U[1] else ''}: {what or 'no known effect'}")
             if col and not what:
                 log(f"[GAME] deployable object without a known sheet: {col}")
-            draw = next((w for w in (varint(int(d[16:], 16)) + varint(int(d[:16], 16)) for d in U[1:]) if is_ultra(w)), None)
-            if not k and ultra and draw:  # the Ultras that place something only send the long op40
-                ultra = 0
-                tic = 0
-                if ULTRA:
-                    pending.append((time.time() + ULTRA * 0.8, draw))
-                    pending.sort()
+            if not k and ultra_script() in [varint(int(d[16:], 16)) + varint(int(d[:16], 16)) for d in U[1:]]:
+                charge.used()  # the Ultras that place something only send the long op40
             if k:
                 if k[0]:
                     send(26, k[0], "op26 ability")
                 send(40, k[1], "op40 confirms ability")
-                if ultra is not None and is_ultra(k[2]):  # spent: to zero, and a new copy (full of bullets) before it is ready again
-                    ultra = 0
-                    tic = 0
-                    if ULTRA:
-                        pending.append((time.time() + ULTRA * 0.8, k[2]))
+                if k[2] == ultra_script():
+                    charge.used()
                 elif COOLDOWN:
                     pending.append((time.time() + COOLDOWN, k[2]))
                 pending.sort()
