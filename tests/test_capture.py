@@ -139,8 +139,9 @@ for name, piece in (("CapturePointPlane", WALL), ("CapturePointCylinder", RING))
     e.write(text, name.encode() + b"\0")
     e.call(0x2EA6D50, number, text)
     assert e.read_u32(number) == piece, name
-m, *ok = e.parse(470, op470(300, 2, 11))
+m, *ok = e.parse(470, op470([(300, 11), (301, 11)]))
 pairs = e.read(e.read_u64(m + 0x10), 64)
+assert not e.call(e.read_u64(e.read_u64(m) + 0x28), m) & 0xFF, "applied at once, not only in the replay of a death"
 assert ok == [True, 1, 0] and pairs == e.uids[300] + e.uids[11] + e.uids[301] + e.uids[11]
 assert {x for a, _, x in o if a == 401}
 places = {tuple(z["pos"]) for M in modes.MAPS.values() for z in M["zones"].values()}

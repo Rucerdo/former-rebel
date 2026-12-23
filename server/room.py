@@ -462,9 +462,8 @@ class Room:
             else:
                 self.pvp.repeats()
                 self.zones.repeats()
-                for z in self.zones.Z:
-                    for op, m, _ in self.zones.drawing(z):
-                        h.send_out(op, m)
+                for op, m, _ in [m for z in self.zones.Z for m in self.zones.drawing(z)] + [self.zones.ties()]:
+                    h.send_out(op, m)
             self.scoreboard.join_up(h.u, h.i, h.title, h.team, h.account)
             for u in self.scoreboard.J:
                 u == h.u or first or self.scoreboard.send_to(u)

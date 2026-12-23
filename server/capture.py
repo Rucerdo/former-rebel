@@ -80,9 +80,10 @@ def op401_props(i, n):
     return b"\3" + varint(1 << PROPS) + varint(n) + b"".join(varint(i + k) for k in range(n)) + b"\0"
 
 
-def op470(i, n, zone, on=True):
-    """says which zone those objects belong to (its second identifier): they take the colour of its state from it"""
-    return varint(n) + b"".join(varint(i + k) + varint(zone) for k in range(n)) + bytes([on])
+def op470(pairs):
+    """says which zone each object belongs to, all in one list that replaces the previous one: [(object, second identifier of its zone)]. They take the
+    colour of its state from it, and without a zone they are not seen. The last byte at 1 would keep the message only for the replay of a death"""
+    return varint(len(pairs)) + b"".join(varint(i) + varint(zone) for i, zone in pairs) + b"\0"
 
 
 def op26(L):
@@ -179,23 +180,22 @@ class Capture:
             self.send(26, op26(L), "op26 edge of the zone")
         for m in self.drawing(z):
             self.send(*m)
+        self.send(*self.ties())
 
     def drawing(self, z):
-        """[(op, message, text)] that draw the edge of a zone"""
-        L = edge(z)
-        o = []
-        for k in range(0, len(L), PER_MESSAGE):
-            i, part = self.edges[z["pos"]] + k, L[k : k + PER_MESSAGE]
-            o.append((43, op43_props(i, part), f"op43 edge of the zone, {len(part)} pieces"))
-            o.append((470, op470(i, len(part), z["i"] + 1), "op470 zone of those pieces"))
-        return o
+        """[(op, message, text)] that draw the edge of a zone; ties() goes after them"""
+        i, L = self.edges[z["pos"]], edge(z)
+        parts = [(i + k, L[k : k + PER_MESSAGE]) for k in range(0, len(L), PER_MESSAGE)]
+        return [(43, op43_props(i, part), f"op43 edge of the zone, {len(part)} pieces") for i, part in parts]
+
+    def ties(self):
+        pairs = [(self.edges[z["pos"]] + k, z["i"] + 1) for z in self.Z for k in range(len(edge(z)))]
+        return 470, op470(pairs), "op470 zone of each piece"
 
     def erase(self, z):
         n = len(edge(z))
         for k in range(0, n, PER_MESSAGE):
-            i, c = self.edges[z["pos"]] + k, min(PER_MESSAGE, n - k)
-            self.send(470, op470(i, c, z["i"] + 1, False), "op470 those pieces are of no zone")
-            self.send(401, op401_props(i, c), "op401 removes the edge of the zone")
+            self.send(401, op401_props(self.edges[z["pos"]] + k, min(PER_MESSAGE, n - k)), "op401 removes the edge of the zone")
 
     def send_to(self, z):
         v = (z["owner"], z["capture"], round(z["prog"] * 20) / 20, True, z["locked"], z["letter"])
