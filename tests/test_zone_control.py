@@ -19,7 +19,7 @@ o = []
 def send(op, b, x):
     o.append((op, b, x))
     if op == 26:
-        n[0] += 2
+        n[0] += b[1]  # the first byte is a zero; then how many
 
 
 p = Match(send, watch=lambda: t[0])
@@ -81,7 +81,7 @@ assert p.stage == 11 and c.phase == 0 and Z["A"]["owner"] == 1 and Z["C"]["locke
 run_for(181)
 assert p.stage == 15  # time runs out
 e = Emulator()
-e.uids += [bytes([k & 255, 1] + [7] * 14) for k in range(1, 40)]
+e.uids += [bytes([k & 255, k >> 8] + [7] * 14) for k in range(1, 900)]
 D = {(a, b): x for a, b, x in o if a != 26}
 for (a, b), x in D.items():
     r = e.parse(a, b)

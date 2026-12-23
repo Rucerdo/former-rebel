@@ -50,6 +50,41 @@ def uids(kind, letter, pos, uid=None):
     return [hashlib.md5(repr((kind, letter, *map(float, pos), k)).encode()).digest() for k in (0, 1)]
 
 
+PROPS = 3  # bit of the list of objects in the op43 and the op401
+WALL, RING = 0x43015F65, 0x92050DA6  # pieces of the edge of a zone: a wall of one metre along its z axis, and a cylinder of one metre across
+PER_MESSAGE = 20
+
+
+def edge(z):
+    """pieces that draw the edge of a zone on the ground: [(piece, position, heading, scale)]"""
+    x, y, w = z["pos"]
+    L = z.get("contour")
+    if not L:
+        return [(RING, (x, y, w), 0.0, (2 * RADIUS, 1.0, 2 * RADIUS))]
+    sides = [(a, b, math.dist(a, b)) for a, b in zip(L, L[1:] + L[:1])]
+    return [(WALL, (a[0], y, a[1]), math.atan2(b[0] - a[0], b[1] - a[1]), (1.0, 1.0, long)) for a, b, long in sides if long > 0.01]
+
+
+def op43_props(i, pieces):
+    """creates objects; i = position in the op26 table of the first one. The switches of a message share bytes, eight in each: here one per object
+    (loose, with physics) and the one of the message, all off"""
+    b = b"\3" + varint(1 << PROPS) + varint(len(pieces))
+    for k, (piece, pos, yaw, scale) in enumerate(pieces):
+        b += varint(i + k) + struct.pack("<9f", *pos, yaw, 0, 0, *scale) + varint(piece)
+        b += (b"" if k % 8 else b"\0") + b"\0"  # switches; empty name
+    return b if len(pieces) % 8 else b + b"\0"
+
+
+def op401_props(i, n):
+    """removes them"""
+    return b"\3" + varint(1 << PROPS) + varint(n) + b"".join(varint(i + k) for k in range(n)) + b"\0"
+
+
+def op470(i, n, zone, on=True):
+    """says which zone those objects belong to (its second identifier): they take the colour of its state from it"""
+    return varint(n) + b"".join(varint(i + k) + varint(zone) for k in range(n)) + bytes([on])
+
+
 def op26(L):
     return b"\0" + varint(len(L)) + b"".join(varint(b) + varint(a) for a, b in (struct.unpack("<QQ", u) for u in L))
 
@@ -122,6 +157,7 @@ class Capture:
         self.every = float(os.environ.get("FR_POINT", "1"))
         self.Z = []
         self.used = {}  # when somebody last appeared at each point to return
+        self.edges = {}  # position in the table of the pieces of the edge of each zone, once named
         self.t = watch()
         self.before = None
         self.own_team = pvp.mine if pvp else 0
@@ -133,6 +169,33 @@ class Capture:
         self.send(26, op26(uids(self.KIND, z["letter"], pos, z.get("uid"))), "op26 zone")
         self.Z.append(z)
         self.send_to(z)
+        self.draw(z)
+
+    def draw(self, z):
+        """the visible edge of the zone: once for those who are playing, because the game counts the repeated objects"""
+        if z["pos"] not in self.edges:
+            self.edges[z["pos"]] = self.uid_table()
+            L = [hashlib.md5(repr(("edge", self.KIND, *map(float, z["pos"]), k)).encode()).digest() for k in range(len(edge(z)))]
+            self.send(26, op26(L), "op26 edge of the zone")
+        for m in self.drawing(z):
+            self.send(*m)
+
+    def drawing(self, z):
+        """[(op, message, text)] that draw the edge of a zone"""
+        L = edge(z)
+        o = []
+        for k in range(0, len(L), PER_MESSAGE):
+            i, part = self.edges[z["pos"]] + k, L[k : k + PER_MESSAGE]
+            o.append((43, op43_props(i, part), f"op43 edge of the zone, {len(part)} pieces"))
+            o.append((470, op470(i, len(part), z["i"] + 1), "op470 zone of those pieces"))
+        return o
+
+    def erase(self, z):
+        n = len(edge(z))
+        for k in range(0, n, PER_MESSAGE):
+            i, c = self.edges[z["pos"]] + k, min(PER_MESSAGE, n - k)
+            self.send(470, op470(i, c, z["i"] + 1, False), "op470 those pieces are of no zone")
+            self.send(401, op401_props(i, c), "op401 removes the edge of the zone")
 
     def send_to(self, z):
         v = (z["owner"], z["capture"], round(z["prog"] * 20) / 20, True, z["locked"], z["letter"])
@@ -190,6 +253,7 @@ class Capture:
 
     def take_off(self):
         for z in self.Z:
+            self.erase(z)
             self.send(43, op43(z["i"], z["pos"], NOBODY, NOBODY, 0, False, kind=self.KIND), "op43 remove zone")
         self.Z = []
 

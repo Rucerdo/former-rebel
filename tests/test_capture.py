@@ -1,6 +1,8 @@
 """server/capture.py and modes.py (Domination and Occupy) without the game: simulated clock and position, and every message through the real reader."""
 
+import math
 import os
+import struct
 
 from server import tables
 
@@ -26,7 +28,7 @@ o = []
 def send(op, b, x):
     o.append((op, b, x))
     if op == 26:
-        n[0] += 2
+        n[0] += b[1]  # the first byte is a zero; then how many
 
 
 def new_one(mode, arena):
@@ -65,7 +67,8 @@ for m, M in modes.MAPS.items():
 p, c = new_one("domination", "midway")
 p.limit = 40
 A, B, C = c.Z
-assert (A["i"], B["i"], C["i"]) == (10, 12, 14) and p.lasts == 600
+sides = [len(edge(z)) for z in c.Z]
+assert (A["i"], B["i"], C["i"]) == (10, 12 + sides[0], 14 + sum(sides[:2])) and p.lasts == 600
 a = centre(A)
 run_for(3)
 assert A["owner"] == 12 and p.points == [0, 0]
@@ -109,7 +112,7 @@ me[0] = centre(z)
 run_for(5)
 assert z["owner"] == 0
 e = Emulator()
-e.uids += [bytes([k & 255, 1] + [7] * 14) for k in range(1, 60)]
+e.uids += [bytes([k & 255, k >> 8] + [7] * 14) for k in range(1, 900)]
 D = {(a, b): x for a, b, x in o if a != 26}
 for (a, b), x in D.items():
     r = e.parse(a, b)
@@ -117,6 +120,29 @@ for (a, b), x in D.items():
 L = [(a, b, x) for a, b, x in o if a == 43]
 m = e.parse(43, L[0][1])[0]
 assert e.read(m + 0x44C, 1) == b"\0"  # never postponed
+# the visible edge: a wall for each side, that ends where the next one begins, tied to its zone
+for M in modes.MAPS.values():
+    for z in M["zones"].values():
+        L = edge(z)
+        for (_, a, yaw, scale), (_, b, _, _) in zip(L, L[1:] + L[:1]):
+            assert math.dist((a[0] + math.sin(yaw) * scale[2], a[2] + math.cos(yaw) * scale[2]), (b[0], b[2])) < 0.05
+assert [x[0] for x in edge({"pos": (1, 2, 3)})] == [RING]
+one = edge(A)[:2]
+m, *ok = e.parse(43, op43_props(300, one))
+assert ok == [True, 1, 0] and e.read_u32(m + 0x1C0) & 0x7FFFFFFF == 2
+for k, (piece, pos, yaw, scale) in enumerate(one):
+    q = e.read_u64(m + 0x1B8) + 0x60 * k
+    assert e.read(q + 0x10, 16) == e.uids[300 + k] and e.read_u32(q + 0x44) == piece
+    assert e.read(q + 0x20, 36) == struct.pack("<9f", *pos, yaw, 0, 0, *scale)
+for name, piece in (("CapturePointPlane", WALL), ("CapturePointCylinder", RING)):  # the game gives each piece the number of its name
+    text, number = e.allocate(64), e.allocate(16)
+    e.write(text, name.encode() + b"\0")
+    e.call(0x2EA6D50, number, text)
+    assert e.read_u32(number) == piece, name
+m, *ok = e.parse(470, op470(300, 2, 11))
+pairs = e.read(e.read_u64(m + 0x10), 64)
+assert ok == [True, 1, 0] and pairs == e.uids[300] + e.uids[11] + e.uids[301] + e.uids[11]
+assert {x for a, _, x in o if a == 401}
 places = {tuple(z["pos"]) for M in modes.MAPS.values() for z in M["zones"].values()}
 assert len({tuple(capture.uids(18, 1, place)) for place in places}) == len(places)
 # the three-zone maps: the zones of the game, and a point to return far from the rivals

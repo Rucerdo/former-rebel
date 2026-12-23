@@ -259,6 +259,8 @@ for q, c in (("Ann", a), ("Bert", b)):
             bad.append((o, r[1:], m[:40].hex()))
     print(q, "messages", len(c.M), "distinct", n, "uid_table", len(e.uids), "bad", len(bad), bad[:4])
     assert not bad and 0 <= S.n - len(e.uids) < 40
+    drawn = [m for o, m in c.M if o == 43 and m[:2] == b"\3\x08"]
+    assert len(drawn) >= len(S.zones.Z) and len(drawn) == len(set(drawn)), "the edge of each zone once, also for who arrives late"
     # consecutive orders from zero for each body
     N = {}
     for o, m in c.M:
