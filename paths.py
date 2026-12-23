@@ -6,7 +6,7 @@ import os
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data")  # tables built from the player's own copy of the game
 ASSETS = os.path.join(ROOT, "assets")  # pictures and 3D models for the launcher, same origin
-STATE = os.path.join(ROOT, "state")  # settings, keys, logs and everything else created at run time
+STATE = os.environ.get("FR_STATE_FOLDER") or os.path.join(ROOT, "state")  # settings, keys, logs and everything else created at run time
 CLIENT = os.path.join(ROOT, "client")
 IMAGE = os.path.join(DATA, "module.bin")  # the game module as it is in memory once running
 GAME_SETTING = os.path.join(STATE, "game.json")

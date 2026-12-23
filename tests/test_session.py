@@ -4,7 +4,7 @@ import time
 
 import paths
 
-paths.STATE = __import__("tempfile").mkdtemp()
+
 from launcher import session
 
 LOG = {k: paths.state(k + ".log") for k in ("run", "helper", "server")}
