@@ -5,6 +5,8 @@
 //  3. Makes the game accept this PC's own certificates and skip the remote key service.
 //  4. On request (FR_DUMP=1, set by the installer) writes the running program to unpacked_module.bin, on this PC only.
 //
+// It only works with that game: in any other program it refuses to load (see ThisGame).
+//
 // Result codes of the platform API follow upc_r2 by ServerEmus (MIT, Copyright (c) 2025 Server emulators).
 #define WIN32_LEAN_AND_MEAN
 #define SECURITY_WIN32
@@ -321,9 +323,18 @@ static BOOL WINAPI h_terminate(HANDLE h, UINT code) {
     if (h == GetCurrentProcess() || GetProcessId(h) == GetCurrentProcessId()) LogStack("closed with code", code);
     return o_terminate(h, code);
 }
+// Only for the game this project is about, in its last version, known by the date and the size its program carries. Any other program that
+// loads this library is refused: Windows takes it out again and none of what is here ever runs.
+static bool ThisGame() {
+    BYTE* base = (BYTE*)GetModuleHandleA(nullptr);
+    auto* nt = (IMAGE_NT_HEADERS64*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
+    return nt->FileHeader.TimeDateStamp == 0x6758cfce && nt->OptionalHeader.SizeOfImage == 0xe43b000;
+}
 // an ordinary end: the thread that asks for it goes through here
 extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID) {
-    if (reason == DLL_PROCESS_DETACH) LogStack("ended", 0);
+    static bool game = false;
+    if (reason == DLL_PROCESS_ATTACH) return game = ThisGame();
+    if (reason == DLL_PROCESS_DETACH && game) LogStack("ended", 0);
     return TRUE;
 }
 static void InstallHooks() {
