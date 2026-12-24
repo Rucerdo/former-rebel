@@ -4,7 +4,7 @@
 
 1. Double-click `Former Rebel.bat`.
 2. If the game is not found by itself, press **Choose folder** and pick the one where it is installed.
-3. Press **Install**. It downloads the Python components that are missing and a 100 MB compiler that is erased at the end, builds the local library and the certificates, copies five files into the game, and opens and closes the game once to read it.
+3. Press **Install**. It downloads the Python components that are missing and a 100 MB compiler that is erased at the end, builds the local library and the certificates, copies five files into the game, opens and closes the game once to read it, and prepares the maps, pictures and weapons. It takes about five minutes and leaves about 1.2 GB in the folder of the project.
 
 To undo it: **Installation → Uninstall**, and then delete the folder of the project and `%LOCALAPPDATA%\FormerRebel`.
 
