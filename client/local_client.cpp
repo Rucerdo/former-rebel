@@ -3,7 +3,6 @@
 //  1. Answers the platform API with a made-up local player: there is no account and nothing is sent anywhere.
 //  2. Sends the connections the game opens to its retired servers to this PC instead (names, ports 80 and 443).
 //  3. Makes the game accept this PC's own certificates and skip the remote key service.
-//  4. On request (FR_DUMP=1, set by the installer) writes the running program to unpacked_module.bin, on this PC only.
 //
 // It only works with that game: in any other program it refuses to load (see ThisGame).
 //
@@ -494,44 +493,6 @@ static void Start() {
     CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr);
 }
 
-// --- 4. copy of the running program, for the installer ------------------------------------------
-static void Dump() {
-    BYTE* base = (BYTE*)GetModuleHandleA(nullptr);
-    auto* dos = (IMAGE_DOS_HEADER*)base;
-    auto* nt = (IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
-    DWORD imageSize = nt->OptionalHeader.SizeOfImage;
-    BYTE* buf = (BYTE*)VirtualAlloc(nullptr, imageSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!buf) return;
-    BYTE* cur = base;
-    BYTE* end = base + imageSize;
-    while (cur < end) {
-        MEMORY_BASIC_INFORMATION mbi;
-        if (!VirtualQuery(cur, &mbi, sizeof(mbi))) break;
-        BYTE* rs = (BYTE*)mbi.BaseAddress;
-        BYTE* re = rs + mbi.RegionSize;
-        if (re > end) re = end;
-        DWORD prot = mbi.Protect & 0xFF;
-        bool readable = (mbi.State == MEM_COMMIT) && !(mbi.Protect & PAGE_GUARD) &&
-                        (prot == PAGE_READONLY || prot == PAGE_READWRITE || prot == PAGE_EXECUTE_READ || prot == PAGE_EXECUTE_READWRITE ||
-                         prot == PAGE_WRITECOPY || prot == PAGE_EXECUTE_WRITECOPY);
-        if (readable) memcpy(buf + (size_t)(rs - base), rs, (size_t)(re - rs));
-        cur = re;
-    }
-    auto* nt2 = (IMAGE_NT_HEADERS64*)(buf + dos->e_lfanew);
-    nt2->OptionalHeader.FileAlignment = nt2->OptionalHeader.SectionAlignment;
-    auto* sec = IMAGE_FIRST_SECTION(nt2);
-    for (int i = 0; i < nt2->FileHeader.NumberOfSections; ++i) {
-        sec[i].PointerToRawData = sec[i].VirtualAddress;
-        sec[i].SizeOfRawData = sec[i].Misc.VirtualSize;
-    }
-    FILE* f = nullptr;
-    fopen_s(&f, "unpacked_module.bin", "wb");
-    if (f) {
-        fwrite(buf, 1, imageSize, f);
-        fclose(f);
-    }
-}
-
 // --- 1. platform API ----------------------------------------------------------------------------
 #define STUB_FREE(fn) \
     int32_t fn(void* c, void* p) { return 0; }
@@ -549,12 +510,6 @@ int32_t UPC_Init(uint32_t v, int32_t p) {
 }
 void UPC_Uninit() {}
 int32_t UPC_Update(void* c) {
-    static bool first = true;
-    if (first) {
-        first = false;
-        char v[4];
-        if (GetEnvironmentVariableA("FR_DUMP", v, sizeof v) == 1) Dump();
-    }
     static Pending now[256];
     AcquireSRWLockExclusive(&g_lock);
     int n = g_n;

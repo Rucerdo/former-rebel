@@ -167,7 +167,7 @@ class Api:
         if not self.assets.pictures:
             raise UserError("error.still_reading")
         people = [p["picture"] for f in _catalogue(i18n.language(), self.assets.pictures)["factions"] for p in f["people"]]
-        badges = sorted(n for n in self.assets.pictures if "/badges/" in n and not n.endswith("_000.dds"))
+        badges = sorted(filter(assets.badge, self.assets.pictures))
         return dict(pictures=people + badges)
 
     def state(self):

@@ -1,4 +1,5 @@
-"""Pictures and meshes of the installed game, for the launcher. They are read from the folder of the game of each user; the result stays in assets/ (outside git)."""
+"""Pictures and meshes of the installed game, for the launcher. launcher/prepare.py takes them from the game of each user when installing; the result stays in assets/
+(outside git)."""
 
 import io
 import json
@@ -228,6 +229,7 @@ def skeleton(J, b):
     return {}
 
 
+TEXTURE_SIDE = 1024  # longest side of the textures of a weapon
 OUTSIDE = (
     "_ammo",
     "follower",
@@ -238,7 +240,53 @@ OUTSIDE = (
 )  # loose bullets and things with their own movement: only if they do not get in the way (see assembly)
 
 
-def assembly(J, parts, folder, title, side_length=1024):
+def drawn(J, m):
+    """[(node, name of the mesh, file, textures d/m/n and mask)] of the meshes of an Assembly that are seen"""
+    L, found = m.meshes(), []
+    names = " ".join(m.N[i]["MeshName"].lower() for i in L)
+    for i in L:
+        n = m.N[i]
+        mn = n["MeshName"].lower()
+        f = n["ModelFile"].lower()
+        if f not in J or m.value(i, 5) is False and "skinned" not in n["type"].lower():
+            continue
+        if any(q in mn for q in OUTSIDE) or "down" in mn and mn.replace("down", "up")[:-3] in names:
+            continue
+        t = [m.value(i, 9101), m.value(i, 9103), m.value(i, 9102), m.value(i, 9129) if "camo" in str(n.get("ShaderFile")) else None]
+        found.append((i, mn, f, [x if isinstance(x, str) else None for x in t]))
+    return found
+
+
+def texture_file(n):
+    return os.path.splitext(os.path.basename(n))[0] + ".webp"
+
+
+def save_texture(J, n, mode, folder):
+    """in folder, already in glTF order: d colour, m metal/roughness, n normal, q mask"""
+    r = os.path.join(folder, texture_file(n))
+    if os.path.exists(r):
+        return
+    import numpy as np
+
+    im = J.image(n, TEXTURE_SIDE)
+    im = im.convert("RGBA")
+    a = np.asarray(im).astype(np.float32)
+    alpha = a[..., 3]
+    if mode == "m":
+        o = np.stack([np.full_like(alpha, 255), 255 - a[..., 1], a[..., 0]], -1)
+        im = Image.fromarray(o.astype(np.uint8))
+    elif mode == "n":
+        x, y = a[..., 0] / 127.5 - 1, alpha / 127.5 - 1
+        z = np.sqrt(np.clip(1 - x * x - y * y, 0, 1))
+        im = Image.fromarray(((np.stack([x, y, z], -1) + 1) * 127.5).astype(np.uint8))
+    elif "decal" not in n:
+        im = im.convert("RGB")
+    q = r + ".%d" % os.getpid()
+    im.save(q, "WEBP", quality=88, method=2)
+    os.replace(q, r)  # several processes at once
+
+
+def assembly(J, parts, folder, title):
     """assembled weapon -> folder/name.gltf + .bin, with the textures in folder/tex (shared by weapons and skins). parts = [(assembly.mgraphobject, socket or None)]; the first is the weapon.
     What an attachment brings removes the stock part of that socket. Returns the sockets with their place"""
     import numpy as np
@@ -296,32 +344,13 @@ def assembly(J, parts, folder, title, side_length=1024):
         return len(A) - 1
 
     def texture(n, mode):
-        """saves the texture already in glTF order: d colour, m metal/roughness, n normal"""
         n = (n or "").lower()
         if n not in J:
             return None
         if n in It:
             return It[n]
-        f = os.path.splitext(os.path.basename(n))[0] + ".webp"
-        r = os.path.join(folder, "tex", f)
-        if not os.path.exists(r):
-            im = J.image(n, side_length)
-            im = im.convert("RGBA")
-            a = np.asarray(im).astype(np.float32)
-            alpha = a[..., 3]
-            if mode == "m":
-                o = np.stack([np.full_like(alpha, 255), 255 - a[..., 1], a[..., 0]], -1)
-                im = Image.fromarray(o.astype(np.uint8))
-            elif mode == "n":
-                x, y = a[..., 0] / 127.5 - 1, alpha / 127.5 - 1
-                z = np.sqrt(np.clip(1 - x * x - y * y, 0, 1))
-                im = Image.fromarray(((np.stack([x, y, z], -1) + 1) * 127.5).astype(np.uint8))
-            elif "decal" not in n:
-                im = im.convert("RGB")
-            q = r + ".%d" % os.getpid()
-            im.save(q, "WEBP", quality=88, method=2)
-            os.replace(q, r)  # several processes at once
-        Im.append(dict(uri="tex/" + f))
+        save_texture(J, n, mode, os.path.join(folder, "tex"))
+        Im.append(dict(uri="tex/" + texture_file(n)))
         Tx.append(dict(source=len(Im) - 1, sampler=0))
         It[n] = len(Tx) - 1
         return It[n]
@@ -354,16 +383,7 @@ def assembly(J, parts, folder, title, side_length=1024):
     for k, (g, e) in enumerate(parts):
         m = weapon if not k else Assembly(J.read(g.lower()))
         base = np.eye(4) if not k else spot(e)
-        L = m.meshes()
-        names = " ".join(m.N[i]["MeshName"].lower() for i in L)
-        for i in L:
-            n = m.N[i]
-            mn = n["MeshName"].lower()
-            f = n["ModelFile"].lower()
-            if f not in J or m.value(i, 5) is False and "skinned" not in n["type"].lower():
-                continue
-            if any(q in mn for q in OUTSIDE) or "down" in mn and mn.replace("down", "up")[:-3] in names:
-                continue
+        for i, mn, f, t in drawn(J, m):
             z = m.piece(i) if not k else ""
             if not k and spare(z, mn):
                 continue
@@ -380,8 +400,6 @@ def assembly(J, parts, folder, title, side_length=1024):
                 _, R = read_mesh(J.read(f))
             except (ValueError, struct.error):
                 continue
-            t = [m.value(i, 9101), m.value(i, 9103), m.value(i, 9102), m.value(i, 9129) if "camo" in str(n.get("ShaderFile")) else None]
-            t = [x if isinstance(x, str) else None for x in t]
             ev = m.value(i, 10110)
             dv = m.value(i, 10111)
             for nm, Vx, N, W, F, *_ in [x for x in R if x[0].lower() == mn] or R:

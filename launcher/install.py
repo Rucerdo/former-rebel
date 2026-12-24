@@ -6,19 +6,20 @@ import filecmp
 import importlib.util
 import ipaddress
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import winreg
 
 import paths
-from launcher import build_client
+from launcher import assets, build_client
 from launcher.i18n import t
 
 HIDDEN = 0x08000000
 LAST_VERSION = "main_D6126914_"  # how version.txt begins
-IMAGE_SIZE = 100e6  # the image of the game in memory is larger than this
 REQUIREMENTS = dict(capstone="capstone", cryptography="cryptography", lz4="lz4", numpy="numpy", PIL="pillow", unicorn="unicorn", zstandard="zstandard")
 WEB, MATCH, CLIENT = ((paths.state(x + "_cert.pem"), paths.state(x + "_key.pem")) for x in ("web", "server", "client"))
 CLIENT_PASSWORD = b"1234"  # written in the game, which only opens the key of its own side with it
@@ -31,15 +32,19 @@ CHANGES = (
     (CLIENT[0], os.path.join("certs", "clientcert.pem"), ".orig"),
     (CLIENT[1], os.path.join("certs", "clientkey.pem"), ".orig"),
 )
-# what is built from the player's own copy: (module, file that shows it has been done, text while it works)
-TABLES_VERSION = 2  # raise it when gamefiles/ writes something different: those of the previous version are made again
+# what is built from the player's own copy: (module, file that shows it has been done, text while it works). All of them receive what read_program returns
+TABLES_VERSION = 3  # raise it when gamefiles/ writes something different: those of the previous version are made again
 TABLES_FILE = "tables_version.json"
 TABLES = (
-    ("gamefiles.services", "services.json", "install.reading_tables"),
-    ("gamefiles.build_data", "texts.json", "install.reading_tables"),
-    ("gamefiles.messages", "entry_messages.json", "install.reading_messages"),
-    ("gamefiles.nav", os.path.join("nav", "himalaya.json.gz"), "install.reading_maps"),
+    ("gamefiles.services", paths.data("services.json"), "install.reading_tables"),
+    ("gamefiles.build_data", paths.data("texts.json"), "install.reading_tables"),
+    ("gamefiles.messages", paths.data("entry_messages.json"), "install.reading_messages"),
+    ("gamefiles.nav", paths.data("nav", "himalaya.json.gz"), "install.reading_maps"),
+    ("launcher.prepare", assets.LIST, "install.reading_pictures"),
 )
+# what version 0.1.0 left on disk: a copy of the program as it is in memory, and what was worked out from it
+OLD_COPIES = (paths.data("module.bin"), paths.data("message_ids.json"), os.path.join(paths.ASSETS, "index.bin"))
+OLD_COPY_IN_GAME = "unpacked_module.bin"
 
 
 class Failure(Exception):
@@ -225,62 +230,96 @@ def restore(folder):
             back += 1
         elif _same(ours, target):
             os.remove(target)
+    remove_old_copies(folder)
     return back
 
 
 # --- what is read from the player's own copy
-def read_image(folder, tell, most=240):
-    """opens the game once: the DLL writes the program as it is in memory. It is closed as soon as that file is complete"""
-    source = os.path.join(folder, "unpacked_module.bin")
-    size = lambda: os.path.getsize(source) if os.path.exists(source) else -1
-    if size() < IMAGE_SIZE:
-        if game_open():
-            raise Failure("install.game_open")
-        tell(t("install.reading_program"))
-        command = [paths.program(folder), "-sdfonly", "-uplay_launcher", "-startgame"]
-        game, start, before = subprocess.Popen(command, cwd=folder, env=os.environ | {"FR_DUMP": "1"}), time.time(), -1
-        try:
-            while True:
-                time.sleep(1.5)
-                now = size()
-                if now > IMAGE_SIZE and now == before:
-                    break
-                before = now
-                if game.poll() is not None and now < IMAGE_SIZE:
-                    raise Failure("install.closed_early")
-                if time.time() - start > most:
-                    raise Failure("install.too_slow")
-        finally:
-            subprocess.run(["taskkill", "/PID", str(game.pid), "/T", "/F"], capture_output=True, creationflags=HIDDEN)
-            time.sleep(1.5)
-    os.makedirs(paths.DATA, exist_ok=True)
-    shutil.move(source, paths.IMAGE)
+def remove_old_copies(folder):
+    for f in (*OLD_COPIES, os.path.join(folder, OLD_COPY_IN_GAME)):
+        if os.path.exists(f):
+            os.remove(f)
+
+
+def read_program(folder, tell, most=240):
+    """opens the game once, reads in its memory the few parts of its program that are needed and closes it. They are returned: nothing is written to disk"""
+    from gamefiles import archive, image, memory
+
+    if game_open():
+        raise Failure("install.game_open")
+    tell(t("install.reading_program"))
+    try:
+        with open(paths.program(folder), "rb") as f:
+            memory.check(f.read(memory.PAGE))
+    except memory.OtherProgram:
+        raise Failure("install.not_the_game")
+    log, start = os.path.join(folder, "local_client.log"), time.time()
+    begun = lambda: os.path.exists(log) and os.path.getmtime(log) >= start - 2  # our library writes it once the game has unpacked itself
+    game, now = subprocess.Popen([paths.program(folder), "-sdfonly", "-uplay_launcher", "-startgame"], cwd=folder), None
+    try:
+        while True:
+            time.sleep(1)
+            if game.poll() is not None:
+                raise Failure("install.closed_early")
+            process = memory.Process(game)
+            before, now = now, memory.filled(process) if begun() else None
+            parts = memory.take(process) if now and now == before else None  # a second without changes: it has finished filling them in
+            if parts:
+                image.use(parts)
+                if archive.readable():
+                    return parts.pack()
+            if time.time() - start > most:
+                raise Failure("install.too_slow")
+    except memory.OtherProgram:
+        raise Failure("install.not_the_game")
+    finally:
+        image.use(None)
+        subprocess.run(["taskkill", "/PID", str(game.pid), "/T", "/F"], capture_output=True, creationflags=HIDDEN)
+        game.kill()
+        game.wait(30)
 
 
 def tables_ok():
-    return paths.load_json(paths.data(TABLES_FILE), 1) == TABLES_VERSION and all(os.path.exists(paths.data(file)) for _, file, _ in TABLES)
+    return paths.load_json(paths.data(TABLES_FILE), 1) == TABLES_VERSION and all(os.path.exists(file) for _, file, _ in TABLES)
 
 
-def build_tables(tell):
+def _run(module, program, tell):
+    """a module of the project in a process of its own, which receives the parts of the program through its input. What it prints as "40%" is its progress"""
+    command = [sys.executable.replace("pythonw", "python"), "-m", module]
+    with tempfile.TemporaryFile() as errors:
+        p = subprocess.Popen(command, cwd=paths.ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, creationflags=HIDDEN)
+        try:
+            p.stdin.write(program)
+            p.stdin.close()
+        except OSError:
+            pass  # it has ended before reading: the reason is in errors
+        for line in p.stdout:
+            if re.fullmatch(rb"\d+%\s*", line):
+                tell(line.decode().strip())
+        code = p.wait()
+        errors.seek(0)
+        return code, errors.read().decode(errors="replace").strip().split("\n")[-1]
+
+
+def build_tables(folder, tell):
     if paths.load_json(paths.data(TABLES_FILE), 1) != TABLES_VERSION:
         for _, file, _ in TABLES:
-            if os.path.exists(paths.data(file)):
-                os.remove(paths.data(file))
+            if os.path.exists(file):
+                os.remove(file)
         paths.save_json(paths.data(TABLES_FILE), TABLES_VERSION)
-    for module, file, text in TABLES:
-        if os.path.exists(paths.data(file)):
-            continue
+    wanted = [x for x in TABLES if not os.path.exists(x[1])]
+    program = read_program(folder, tell) if wanted else b""
+    for module, file, text in wanted:
         tell(t(text))
-        command = [sys.executable.replace("pythonw", "python"), "-m", module]
-        r = subprocess.run(command, cwd=paths.ROOT, capture_output=True, text=True, errors="replace", creationflags=HIDDEN)
-        if r.returncode or not os.path.exists(paths.data(file)):
-            raise Failure("install.reading_failed", why=(r.stderr.strip().split("\n") or [""])[-1][:200])
+        code, why = _run(module, program, lambda done: tell(f"{t(text)} · {done}"))
+        if code or not os.path.exists(file):
+            raise Failure("install.reading_failed", why=why[:200])
 
 
 # --- all together
 def steps(folder=None):
     folder = folder or paths.game()
-    found, wanted, dll, read = is_game(folder), missing(), build_client.up_to_date(), os.path.exists(paths.IMAGE) and tables_ok()
+    found, wanted, dll, read = is_game(folder), missing(), build_client.up_to_date(), tables_ok()
     certificates = not wanted and certificates_ok()
     placed = found and dll and certificates and files_placed(folder)
     version = "%d.%d" % sys.version_info[:2]
@@ -307,6 +346,7 @@ def install(folder, tell=lambda text: None):
     if not folder:
         raise Failure("install.not_the_game")
     paths.set_game(folder)
+    remove_old_copies(folder)
     install_components(tell)
     if not (valid_pair(*MATCH) and valid_pair(*CLIENT, CLIENT_PASSWORD)):
         tell(t("install.certificates"))
@@ -318,9 +358,7 @@ def install(folder, tell=lambda text: None):
     if not files_placed(folder):
         tell(t("install.copying"))
         place_files(folder)
-    if not os.path.exists(paths.IMAGE):
-        read_image(folder, tell)
-    build_tables(tell)
+    build_tables(folder, tell)
     make_certificates()
     tell(t("install.done"))
     return folder

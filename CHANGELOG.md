@@ -11,7 +11,9 @@
 - Bots no longer glide down from high places, stop in the middle of a jump or stay on top of things.
 - The installer no longer fails while reading the game on computers where Windows has Control Flow Guard on for Python (#1).
 - The library placed in the game folder only works with this game: any other program that tries to load it is refused.
-- After updating, the launcher asks to prepare the game again: press **Install**. It takes about two minutes.
+- The installer no longer writes a copy of the running program to disk. It reads from the open game only the 1.3 MB it needs, uses them in memory and closes the game, also if something fails. The copy that 0.1.0 left is deleted.
+- The pictures and weapons of the launcher are prepared when installing, instead of opening the files of the game each time: they show at once, and take about 1.2 GB.
+- After updating, the launcher asks to prepare the game again: press **Install**. It takes about five minutes.
 
 ## 0.1.0
 

@@ -18,7 +18,7 @@ Say what you did, what happened and what you expected, with your Windows version
 
 ```
 py -3.13 -m pip install -r requirements.txt black pyflakes
-py -3.13 -m tests                 # most tests need the project installed with the launcher
+py -3.13 -m tests                 # most tests need the project installed with the launcher, and some also FR_IMAGE
 py -3.13 -m black .
 py scripts/check_clean.py
 npx prettier --write launcher/web launcher/i18n
@@ -27,7 +27,8 @@ npx prettier --write launcher/web launcher/i18n
 - English in code, comments and commit messages. No text for the user in the code: it goes in `launcher/i18n`, in every language (English is enough if you do not speak the others).
 - Few lines and clear names. A comment says why, or where a finding comes from.
 - If you change what goes over the network between launcher, helper and server, raise `VERSION` in `server/master.py`.
-- If you change what `gamefiles/` writes in `data/`, raise `TABLES_VERSION` in `launcher/install.py`: those who update will have it built again.
+- If you change what `gamefiles/` writes in `data/`, or what `launcher/prepare.py` writes in `assets/`, raise `TABLES_VERSION` in `launcher/install.py`: those who update will have it built again.
+- A new size of picture in `launcher/web` has to be added to `launcher/prepare.py`. A new message in `gamefiles/messages.py` needs its pages in `gamefiles/memory.py`.
 - By sending a contribution you say that you wrote it, or have the right to give it, and that it can be distributed under the licence of the project (CC BY-NC-SA 4.0). What you write in the two files that use Unicorn, also under the GPL: see [THIRD_PARTY.md](THIRD_PARTY.md).
 
 ## Publishing a version

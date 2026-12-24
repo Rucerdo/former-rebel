@@ -1,4 +1,4 @@
-"""Runs the message classes of the game (Unicorn, over the memory image) to create, write and read match messages.
+"""Runs the message classes of the game (Unicorn, over the parts of its program in memory) to create, write and read match messages.
 
     e = Emulator()
     message = e.new(147)
@@ -18,7 +18,7 @@ from unicorn import UC_ARCH_X86, UC_HOOK_CODE, UC_HOOK_MEM_INVALID, UC_MEM_FETCH
 from unicorn.x86_const import UC_X86_REG_GS_BASE, UC_X86_REG_R8, UC_X86_REG_R9, UC_X86_REG_RAX, UC_X86_REG_RCX, UC_X86_REG_RDX, UC_X86_REG_RIP, UC_X86_REG_RSP
 
 import paths
-from gamefiles import image
+from gamefiles import image, memory
 from gamefiles.wire import varint
 
 HEAP, HEAP_SIZE = 0x10000000, 0x8000000
@@ -34,6 +34,9 @@ RELEASE = {0x349DA90, 0x349E1A0, 0x2E649C0}
 SCAN_TEXT = 0x439CE38  # __stdio_common_vsscanf
 CLOCK = 0x27F86E0
 CPU_FEATURES = 0x6A20720  # __isa_available
+# GetLastError and SetLastError in the C library: where they are called and where they come back. There is no error to keep here, and skipping them
+# spares reading the code of the packer, which wraps both calls
+WINDOWS_CALLS = {0x43BBB0B: 0x43BBB11, 0x43BBBA9: 0x43BBBAF}
 TYPE_NAME = 0x4380998  # type_info::name, called by the registration of every message
 FACTORIES = (0x25881E0, 0x258CA47)
 FACTORIES_INLINE = ((0x2120000, 0x2138000), (0x2169CC0, 0x21705D6))
@@ -61,13 +64,14 @@ def find_message_ids(module):
 
 
 class Emulator:
-    def __init__(self):
-        with open(paths.IMAGE, "rb") as f:
-            self.module = f.read()
-        self.base = image.base()
+    def __init__(self, makers=()):
+        """makers: what factories() finds, for the messages that are known beforehand. Without them the whole program is needed"""
+        self.image = image.current()
+        self.base = self.image.base
         self.cpu = cpu = Uc(UC_ARCH_X86, UC_MODE_64)
-        cpu.mem_map(self.base, (len(self.module) + 0xFFF) & ~0xFFF)
-        cpu.mem_write(self.base, self.module)
+        for at, part in self.image.parts.items():
+            cpu.mem_map(self.base + at, (len(part) + 0xFFF) & ~0xFFF)
+            cpu.mem_write(self.base + at, part)
         cpu.mem_map(HEAP, HEAP_SIZE)
         cpu.mem_map(STACK, STACK_SIZE)
         cpu.mem_map(TRAP, 0x1000)
@@ -78,12 +82,14 @@ class Emulator:
         cpu.mem_write(THREAD + 0x1000, struct.pack("<Q", THREAD + 0x4000) * 64)
         self.top, self.uids = HEAP + 0x1000, [bytes(16)]
         self.input, self.position, self.writing, self.error = b"", 0, False, None
-        self.makers = {}
+        self.makers = dict(makers)
         for at in ALLOCATE | RELEASE:
             cpu.hook_add(UC_HOOK_CODE, self._memory, None, self.base + at, self.base + at)
         cpu.hook_add(UC_HOOK_CODE, self._trap, None, TRAP, TRAP + 0x100)
         cpu.hook_add(UC_HOOK_CODE, self._scan_text, None, self.base + SCAN_TEXT, self.base + SCAN_TEXT)
         cpu.hook_add(UC_HOOK_CODE, lambda *_: self._return(1000), None, self.base + CLOCK, self.base + CLOCK)
+        for at, back in WINDOWS_CALLS.items():
+            cpu.hook_add(UC_HOOK_CODE, lambda *a: cpu.reg_write(UC_X86_REG_RIP, a[-1]), self.base + back, self.base + at, self.base + at)
         cpu.hook_add(UC_HOOK_MEM_INVALID, self._invalid)
         # Stream: reader at +0, buffer at +0x4078, position at +0x4080, capacity at +0x4084
         self.stream, self.buffer = self.allocate(0x5000), self.allocate(0x100000)
@@ -200,7 +206,7 @@ class Emulator:
             self._return(int(known))
 
     def _invalid(self, cpu, kind, address, *_):
-        inside = self.base <= address < self.base + len(self.module)
+        inside = self.base <= address < self.base + memory.SIZE
         if kind == UC_MEM_FETCH_UNMAPPED and address > 0x7FF000000000 and not inside:  # Windows API: come back doing nothing
             cpu.mem_map(address & ~0xFFF, 0x2000)
             cpu.mem_write(address & ~0xFFF, b"\xc3" * 0x2000)
@@ -227,17 +233,15 @@ class Emulator:
 
     def factories(self):
         """Number of message: ("function", what builds its factory) or ("table", virtual table of its factory)"""
-        if self.makers:
-            return self.makers
-        saved = paths.load_json(paths.data(MESSAGE_IDS))
+        module, saved = self.image.parts[0], paths.load_json(paths.state(MESSAGE_IDS))
         if saved is None:
-            saved = {str(k): v for k, v in find_message_ids(self.module).items()}
-            paths.save_json(paths.data(MESSAGE_IDS), saved)
+            saved = {str(k): v for k, v in find_message_ids(module).items()}
+            paths.save_json(paths.state(MESSAGE_IDS), saved)
         ids = {int(k): v for k, v in saved.items()}
         decoder = Cs(CS_ARCH_X86, CS_MODE_64)
 
         def instructions(start, end):
-            for i in decoder.disasm(self.module[start:end], start):
+            for i in decoder.disasm(module[start:end], start):
                 target = re.search(r"rip \+ (0x\w+)", i.op_str)
                 yield i, i.address + i.size + int(target[1], 16) if target else None
 
@@ -260,7 +264,9 @@ class Emulator:
 
     # Messages
     def new(self, number):
-        kind, at = self.factories()[number]
+        if number not in self.makers:
+            self.factories()
+        kind, at = self.makers[number]
         table = self.read_u64(self.call(at)) if kind == "function" else self.base + at
         factory = self.allocate(0x40)
         self.write_u64(factory, table)

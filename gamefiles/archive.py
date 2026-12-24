@@ -51,15 +51,20 @@ def _unscramble(block):
 
 
 def _index():
-    source, cache = os.path.join(paths.game(), paths.ARCHIVE_INDEX), os.path.join(paths.ASSETS, "index.bin")
-    if not os.path.exists(cache) or os.path.getmtime(cache) < os.path.getmtime(source):
-        os.makedirs(paths.ASSETS, exist_ok=True)
-        with open(source, "rb") as f:
-            packed = f.read()[INDEX_START:]
-        with open(cache, "wb") as f:
-            f.write(zlib.decompressobj().decompress(_unscramble(packed)))
-    with open(cache, "rb") as f:
-        return f.read()
+    with open(os.path.join(paths.game(), paths.ARCHIVE_INDEX), "rb") as f:
+        f.seek(INDEX_START)
+        return zlib.decompressobj().decompress(_unscramble(f.read()))
+
+
+def readable():
+    """whether the key is already right: the beginning of the index can be read with it"""
+    with open(os.path.join(paths.game(), paths.ARCHIVE_INDEX), "rb") as f:
+        f.seek(INDEX_START)
+        head = f.read(PAGE)
+    try:
+        return len(zlib.decompressobj().decompress(_unscramble(head))) > PAGE
+    except zlib.error:
+        return False
 
 
 def entries(wanted=lambda name: True):

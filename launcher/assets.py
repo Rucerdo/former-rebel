@@ -1,4 +1,4 @@
-"""Pictures, fonts and 3D weapons for the windows. They are taken from the installed game (gamefiles/art.py) and kept in assets/, on this computer only.
+"""Pictures, fonts and 3D weapons for the windows. launcher/prepare.py takes them out of the installed game and leaves them in assets/, on this computer only.
 None of it is distributed: everybody takes it from their own copy."""
 
 import functools
@@ -7,6 +7,7 @@ import json
 import os
 import re
 import threading
+import zipfile
 from concurrent.futures import ProcessPoolExecutor
 
 import paths
@@ -24,21 +25,57 @@ SOCKETS = dict(
     UI_TriggerGrip="TriggerGrip",
     UI_Buttstock="ButtStock",
 )
-FONTS = {f"borda-{x}.otf" for x in ("bold", "medium", "regular")} | {"eurostilenextpro-semibold.otf"}
+IMAGES, FONTS, WEAPONS = (os.path.join(paths.ASSETS, x) for x in ("img", "fonts", "weapons"))
+TEXTURES, MODELS, LIST = os.path.join(WEAPONS, "tex"), os.path.join(paths.ASSETS, "models.zip"), os.path.join(paths.ASSETS, "pictures.json")
 
 
-def _wanted(name):
-    if name.endswith((".dds", ".mmb", ".mgraphobject")):
-        return any(x in name for x in ("/ui/", "/weapon", "/preview", "effect_textures", "sd_gn", "generic"))
-    return name.rsplit("/", 1)[-1] in FONTS
+def picture_file(name, longest):
+    short = re.sub(r"[^a-z0-9_]", "_", name.rsplit("/", 1)[-1][:-4])[:70]
+    return os.path.join(IMAGES, f"{short}_{hashlib.sha1(name.encode()).hexdigest()[:8]}_{longest}.webp")
+
+
+def badge(name):
+    """emblems the player can choose as their own"""
+    return "/badges/" in name and not name.endswith("_000.dds")
+
+
+class Prepared:
+    """what launcher/prepare.py left, with the same manners as gamefiles.art.Pictures"""
+
+    def __init__(self):
+        with open(LIST, encoding="utf-8") as f:
+            listed = json.load(f)
+        self.sizes, self.textures = listed["pictures"], set(listed["textures"])
+        self.models = None  # only open in the processes that assemble, so that the installer can replace it
+        with zipfile.ZipFile(MODELS) as z:
+            self.pieces = set(z.namelist())
+
+    def __contains__(self, name):
+        return name in self.sizes or name in self.pieces or name in self.textures
+
+    def __iter__(self):
+        return iter(self.sizes)
+
+    def read(self, name):
+        self.models = self.models or zipfile.ZipFile(MODELS)
+        return self.models.read(name)
+
+    def image(self, name, longest=None):
+        raise FileNotFoundError(name)
+
+    def file(self, name, longest):
+        """the picture at that size or, if no page used it, at the next one. None if it is not there"""
+        sizes = self.sizes.get(name)
+        if not sizes:
+            return None
+        enough = [n for n in sizes if n == 0 or longest and n >= longest]
+        return picture_file(name, longest if longest in sizes else min(filter(None, enough), default=0 if 0 in sizes else max(sizes)))
 
 
 # --- in the processes that assemble weapons
 @functools.lru_cache(1)
 def _pictures():
-    from gamefiles import art
-
-    return art.Pictures(_wanted)
+    return Prepared()
 
 
 def _assemble(parts, folder, name):
@@ -57,22 +94,20 @@ class Assets:
         self.working = {}
 
     def open(self):
-        """reads the index of the game (a few seconds)"""
-        from gamefiles import art
-
         with self.lock:
             try:
-                self.pictures, self.problem = art.Pictures(_wanted), ""
+                self.pictures, self.problem = Prepared(), ""
             except Exception as e:
                 self.pictures, self.problem = None, f"{type(e).__name__}: {e}"
             self.tried.set()
 
     def close(self):
+        """lets go of the files, which are about to be made again"""
         with self.lock:
             self.pictures = None
             self.tried.clear()
             if self.workers:
-                self.workers.shutdown(False, cancel_futures=True)
+                self.workers.shutdown(cancel_futures=True)
                 self.workers = None
 
     def _ready(self):
@@ -81,51 +116,13 @@ class Assets:
             raise OSError(t("error.cannot_read_game", why=self.problem or "…"))
         return self.pictures
 
-    def has(self, name):
-        return bool(self.pictures) and name in self.pictures
-
-    def image(self, name, longest=0):
-        """path of the picture already converted, or None if the game does not have it"""
-        name = name.lower()
-        short = re.sub(r"[^a-z0-9_]", "_", name.rsplit("/", 1)[-1][:-4])[:70]
-        f = os.path.join(paths.ASSETS, "img", f"{short}_{hashlib.sha1(name.encode()).hexdigest()[:8]}_{longest}.webp")
-        if os.path.exists(f):
-            return f
-        pictures = self._ready()  # outside the lock: open() needs it
-        if name not in pictures:
-            return None
-        with self.lock:
-            image = pictures.image(name, longest or None).convert("RGBA")
-        if longest and max(image.size) > longest:
-            image.thumbnail((longest, longest))
-        if image.getextrema()[3][0] == 255:
-            image = image.convert("RGB")
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        temporary = f"{f}.{threading.get_ident()}"
-        image.save(temporary, "WEBP", quality=90, method=3)
-        os.replace(temporary, f)
-        return f
-
-    def font(self, name):
-        if name not in FONTS:
-            return None
-        f = os.path.join(paths.ASSETS, "fonts", name)
-        if not os.path.exists(f):
-            pictures = self._ready()
-            source = next((x for x in pictures if x.endswith("/" + name)), None)
-            if not source:
-                return None
-            os.makedirs(os.path.dirname(f), exist_ok=True)
-            with self.lock, open(f, "wb") as h:
-                h.write(pictures.read(source))
-        return f
-
     def serve(self, route, query):
         """what the page asks for: /img?n=NAME&l=LONGEST SIDE and /font/NAME"""
         if route == "/img":
             longest = query.get("l", "")
-            return self.image(query.get("n", ""), min(LONGEST, int(longest)) if longest.isdigit() else 0)
-        return self.font(route.removeprefix("/font/")) if route.startswith("/font/") else None
+            return self._ready().file(query.get("n", "").lower(), min(LONGEST, int(longest)) if longest.isdigit() else 0)
+        name = route.removeprefix("/font/")
+        return os.path.join(FONTS, name) if route.startswith("/font/") and re.fullmatch(r"[a-z-]+\.otf", name) else None
 
     def weapon(self, uid, fitted=(), skin=None):
         """assembled weapon with those attachments and that skin: {gltf, key, sockets, paint}"""
@@ -141,7 +138,7 @@ class Assets:
                 parts.append((model, socket))
         short = re.sub(r"[^a-z0-9]", "", tables.text(W[uid]["title"]).lower())
         key = f"{short}_{hashlib.sha1(json.dumps([VERSION, parts]).encode()).hexdigest()[:10]}"
-        folder = os.path.join(paths.ASSETS, "weapons")
+        folder = WEAPONS
         file = os.path.join(folder, key + ".json")
         if not os.path.exists(file):
             self._ready()  # if it cannot be read, say so

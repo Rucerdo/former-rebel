@@ -15,11 +15,22 @@
 | `launcher/` | Installer and the two windows (`player`, `host`): Python behind, a web page in `launcher/web`, texts in `launcher/i18n` |
 | `server/` | The server. `front_door` is what runs on the player's computer; `standalone` only the match |
 | `companion/` | What runs next to the open game: the helper of the server, skipping the logos, watching for lockups |
-| `gamefiles/` | Readers of the installed copy. They fill `data/` and `assets/` |
+| `gamefiles/` | Readers of the installed copy, used when installing. They fill `data/`, and `launcher/prepare.py` fills `assets/` with them |
 | `client/` | The local platform library, in C++ |
 | `tests/` | `py -3.13 -m tests` |
 
 Not in git, because they belong to each computer: `data/` and `assets/` (read from the game), `state/` (settings, keys and logs).
+
+## Reading the installed copy
+
+It happens once, when pressing **Install**. The program of the game is packed on disk, so a few parts of it can only be read while it is open:
+
+1. `launcher/install.py` checks the header of the program on disk (its date and size must be those of the known version) and opens the game.
+2. `gamefiles/memory.py` checks that header again in the open process and, once the game has unpacked itself, five known bytes of its code. If they do not match, nothing else is read. Then it waits until the game has filled in some values that the messages use: read too early, they would come out wrong.
+3. It reads a fixed list of pages, about 1.3 MB, with `ReadProcessMemory`, and checks that they are right by opening the beginning of the index of the game's files with them. The game is closed in a `finally`, whatever happens.
+4. Those pages stay in memory. Each reader runs in a process of its own and receives them through its standard input: `services` and `messages` take names and messages from them, `archive` and `oodle` use them to open the files of the game for `build_data`, `nav` and `launcher/prepare.py`.
+
+What stays on disk is the result: tables in `data/`; pictures, fonts and pieces of the weapons in `assets/`. Neither the pages, nor the key of the files, nor the index are written, so the launcher and the server work only with what was prepared.
 
 ## Before the match
 
@@ -74,4 +85,5 @@ Environment variables, all optional. The usual ones have a place in the windows.
 | `FR_COOLDOWN`, `FR_RESPAWN` | Seconds of the abilities and the respawn |
 | `FR_ULTRA` | Seconds for the ultra to fill by just waiting (0 = always full). Without it, only as in the game: kills, assists and the objective |
 | `FR_SCENERY=light` | Leaves out the scenery the game keeps for good graphics cards |
+| `FR_IMAGE` | Only for the tests that run the game's own code: a file with its whole program as it is in memory. The project neither makes it nor needs it |
 | `FR_WINDOW_TEST=1` | The launchers print their address instead of opening a window |

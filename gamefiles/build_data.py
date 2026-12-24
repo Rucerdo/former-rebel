@@ -1,14 +1,14 @@
 """Builds data/*.json from the installed game: weapons, attachments, factions, maps, texts...
 
 Nothing in data/ is distributed: every table comes from the copy of the game of whoever runs this.
-Run: py -m gamefiles.build_data"""
+The installer runs it."""
 
 import csv
 import io
 import re
 
 import paths
-from gamefiles import bv2, juice, level, nav
+from gamefiles import bv2, image, juice, level, nav
 from gamefiles.archive import Archive
 
 WEAPONS = "hunter/game system data/fruit/weapon/weapon.fruit"
@@ -309,5 +309,6 @@ def build(tell=print):
 
 
 if __name__ == "__main__":
+    image.receive()
     for name, table in build().items():
         print(name, len(table))

@@ -6,7 +6,7 @@ op26 always appends in the game, so one table carries the identifiers of all of 
 import struct
 
 import paths
-from gamefiles import guard, level
+from gamefiles import guard, image, level
 from gamefiles.emulator import Emulator
 from gamefiles.wire import uid_memory
 
@@ -25,10 +25,20 @@ IN_GAME = 11
 TRUE_SONS = 5
 
 # Offsets in the module
-FEATURE_NAMES = 0x4883F60
+FEATURE_NAMES, FEATURE_NAMES_SIZE = 0x4883F60, 0x1000
 LOADOUT_TABLE = 0x44FE5F8
 LOADOUT_SHEET_TABLE = 0x44FE5B0
 LOADOUT, SHEET = 0x138, 0x118  # sizes
+# what makes each of the messages used here; Emulator.factories() finds the same in the whole program
+MAKERS = {
+    26: ("function", 0x247E070),
+    147: ("table", 0x4CC0868),
+    151: ("table", 0x4CC03A8),
+    152: ("table", 0x4CC03E8),
+    267: ("table", 0x4CC31E8),
+    272: ("table", 0x4CC3328),
+    438: ("table", 0x4CC26A8),
+}
 
 ENABLED = 1
 # Feature switches (op477) that stay off. The rest are on: without them the faction and loadout screens are empty.
@@ -40,14 +50,14 @@ itemLock attachmentLock factionSkillRestrictions trackedEntity servicesUnavailab
 oneShotKills voteToSurrender customGameModeLogger limitedTimeEvents gameplayInputLocking homeScreen inGameFeedback dailyLogin mysteryBox""".split()
 
 
-def features(module):
+def features():
     """Names of the feature switches to turn on"""
-    names = module[FEATURE_NAMES : module.find(b"\0", FEATURE_NAMES)].decode().split(", ")
+    names = image.current().read(FEATURE_NAMES, FEATURE_NAMES_SIZE).split(b"\0")[0].decode().split(", ")
     return [n for n in names if not any(n.lower().startswith(x.lower()) or x in n for x in SWITCHED_OFF)]
 
 
 def _write_features(e, at):
-    names = features(e.module)
+    names = features()
     table = e.allocate(32 * len(names))
     for i, name in enumerate(names):
         e.write_string(table + 24 * i, name)
@@ -103,7 +113,7 @@ def _write_factions(e, message, factions):
 def build(first_map="times"):
     table = {name: paths.load_json(paths.data(name + ".json")) for name in ("maps", "loadouts", "factions", "environments")}
     light = next(uid for name, uid in table["environments"].items() if name.endswith(f"/{ENVIRONMENT}.menvironment"))
-    e, built = Emulator(), []
+    e, built = Emulator(MAKERS), []
 
     def add(number, message, patch=None):
         data = e.serialize(message)
@@ -149,5 +159,6 @@ def build(first_map="times"):
 
 if __name__ == "__main__":
     guard.leave()
+    image.receive()
     for number, data in build():
         print(number, len(data) // 2, "bytes")

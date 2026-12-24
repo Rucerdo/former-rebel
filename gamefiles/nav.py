@@ -19,6 +19,7 @@ import struct
 import numpy as np
 
 import paths
+from gamefiles import image
 from gamefiles.archive import Archive
 
 INDEX = re.compile(r"battlecat/maps/(\w{32})/settings/\w{32}/pilotnavmesh\.navmeshinfo")
@@ -201,4 +202,5 @@ def build(maps, tell=print):
 
 
 if __name__ == "__main__":
+    image.receive()
     build(paths.load_json(paths.data("maps.json")))

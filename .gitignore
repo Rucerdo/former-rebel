@@ -4,6 +4,10 @@
 /client/*.dll
 /client/*.stamp
 
+# What version 0.1.0 left when reading the game
+unpacked_module.bin
+module.bin
+
 # Made by scripts/build_release.py
 /dist/
 /release.json

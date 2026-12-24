@@ -16,13 +16,13 @@ This project comes from that affection and from nothing else. It is not a protes
 
 - Windows 10 or 11, 64 bits.
 - **Your own installed copy of the game**, in its last version. If you have it, the installer recognises it. It is tested with the one whose `version.txt` reads `main_D6126914_C6126671_S6126854_1963_S3_1_CM5`. This project does not include it, does not say where to get it and does nothing without it.
-- About 1 GB free, and an internet connection the first time.
+- About 2 GB free, and an internet connection the first time.
 
 ## Start
 
 1. Download the ZIP of the [latest release](../../releases) and unzip it wherever you like.
 2. Double-click **`Former Rebel.bat`**. If Python 3.13 is missing, it offers to install it.
-3. Press **Install** and wait for the six lights to turn green. Then, **PLAY**.
+3. Press **Install** and wait for the six lights to turn green, about five minutes the first time. Then, **PLAY**.
 
 | File | What it opens |
 |---|---|
@@ -45,7 +45,8 @@ It is young software: so far everything has been tested on a single computer, no
 
 - **Five files in the game folder** are placed, keeping the originals next to them: the platform library, which is built on your computer from [client/local_client.cpp](client/local_client.cpp), and three certificates and a key, also made on your computer. **Uninstall**, in the launcher, puts the originals back.
 - **While the game is open**, that library sends its connections to your computer instead of the closed servers and makes it accept your own certificates. The launcher also changes a few values in the memory of the running game, to do what the original server used to order. The program file of the game is not modified.
-- **What it reads from your copy** (names, statistics, maps, pictures) stays in the folders `data` and `assets`, on your computer.
+- **When installing, it opens the game once** to read from its memory about 1.3 MB of its 239 MB program: the names and tables it needs, the routine that opens the game's files, and the ones that write seven messages. On disk the program is packed and those parts cannot be read there. It first checks that it is exactly the version it knows, only reads, and closes the game as soon as it finishes, also if something fails. Those parts are used in memory while installing and are never written to disk.
+- **What it reads from your copy** (names, statistics, maps, and the pictures and weapon models that the launcher shows) stays in the folders `data` and `assets`, about 1.2 GB on your computer. There is no code of the game in them. Once installed, the project does not read the game's files with its routine again.
 - Nothing touches Windows' own settings, certificates or `hosts` file. There are no accounts or telemetry.
 - **On opening, the launcher asks GitHub whether there is a new release**, without sending anything about you, and offers to install it. Nothing is downloaded until you say so, and it can be turned off in **Installation**.
 

@@ -8,7 +8,6 @@ DATA = os.path.join(ROOT, "data")  # tables built from the player's own copy of 
 ASSETS = os.path.join(ROOT, "assets")  # pictures and 3D models for the launcher, same origin
 STATE = os.environ.get("FR_STATE_FOLDER") or os.path.join(ROOT, "state")  # settings, keys, logs and everything else created at run time
 CLIENT = os.path.join(ROOT, "client")
-IMAGE = os.path.join(DATA, "module.bin")  # the game module as it is in memory once running
 GAME_SETTING = os.path.join(STATE, "game.json")
 ARCHIVE_INDEX = os.path.join("hunter", "sdf", "pc", "data", "sdf.sdftoc")
 

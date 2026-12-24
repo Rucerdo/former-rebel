@@ -1,11 +1,12 @@
 """Builds data/services.json: the addresses and identifiers the game was built with, read from its own module. The local server answers under them.
 
 web = host of the web services; domains = the ones that have to lead to this computer; protocol = name agreed in the TLS of the match;
-company and platform = what the game expects to see in an account.  Run: py -m gamefiles.services"""
+company and platform = what the game expects to see in an account."""
 
 import re
 
 import paths
+from gamefiles import image
 
 SIGNS = dict(
     web=rb"\0(?:\{env\})?(public-[a-z]+\.[a-z]+\.com)\0",
@@ -27,5 +28,5 @@ def read(module):
 
 
 if __name__ == "__main__":
-    with open(paths.IMAGE, "rb") as f:
-        paths.save_json(paths.data("services.json"), read(f.read()), indent=1)
+    image.receive()
+    paths.save_json(paths.data("services.json"), read(image.current().everything()), indent=1)
