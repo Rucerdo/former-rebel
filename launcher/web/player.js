@@ -1,7 +1,7 @@
 // The player's window. S = state sent by the program; C = the catalogue, which does not change; V = what is being looked at
 import * as ui from './common.js';
 import { Viewer, freeMemory, thumbnail } from './viewer.js';
-const { $, ask, field, h, photo, put, segments, select, t, toast } = ui;
+const { $, ask, face, field, h, photo, put, segments, select, t, toast } = ui;
 
 const PAGES = ['play', 'armory', 'factions', 'profile', 'install'];
 const CHEVRONS = { play: 'home', armory: 'loadout', factions: 'factions', profile: 'profile', install: 'battlepass' };
@@ -31,13 +31,18 @@ const effect = ([key, amount]) => (amount ? `${amount} ${t('effect.' + key)}` : 
 const pressed = (on) => ({ on, 'aria-pressed': String(on) });
 function small(weapon, className = '') {
   const image = photo(null, 0, className);
-  thumbnail(image, weapon.uid, weapon.attachments, weapon.skin);
+  if (S.pictures) thumbnail(image, weapon.uid, weapon.attachments, weapon.skin);
   return image;
 }
 
 ui.follow(async (state) => {
   S = state;
-  if (S.ready && S.pictures && !C) {
+  if (S.looked && ui.usePictures(S.pictures)) {
+    C = null; // which picture shows each thing depends on them
+    V.avatars = null;
+    dropViewer();
+  }
+  if (S.ready && S.looked && !C) {
     const answer = await ask('catalogue');
     if (!answer.missing && !answer.error) C ||= answer;
   }
@@ -49,7 +54,7 @@ ui.follow(async (state) => {
     V.page = S.task.error ? 'install' : 'play';
   }
   draw();
-  if (C && !V.drawn) {
+  if (C && S.pictures && !V.drawn) {
     V.drawn = true; // so that the armory is ready on entering
     setTimeout(() => S.loadouts.forEach((l) => l.weapons.forEach((w) => small(w))), 1500);
   }
@@ -127,7 +132,7 @@ function drawTop() {
         'button.badge',
         { onclick: () => look({ page: 'profile' }) },
         h('div', { style: { 'text-align': 'right' } }, name, h('span', {}, faction().name)),
-        h('div.diamond' + (avatar ? '' : '.logo'), {}, photo(avatar || faction().emblem, 256)),
+        h('div.diamond' + (avatar ? '' : '.logo'), {}, face(avatar || faction().emblem, 256, name)),
       ),
   ]);
 }
@@ -340,6 +345,16 @@ function serverPicker(settings, set, off) {
   ];
 }
 
+async function wantPictures(on) {
+  const [title, about, yes] = on ? ['pictures.title', 'pictures.about', 'pictures.get'] : ['pictures.erase', 'pictures.erase_about', 'pictures.erase'];
+  if (!S.ready || (await ui.question(t(title), t(about), { yes: t(yes) }))) return ask('pictures', { on });
+  const intro = $('.intro');
+  if (intro) delete intro.shown; // the choice goes back to what it was
+  draw();
+}
+/** what is missing without the pictures of the game, and where to get them */
+const offer = (text) => h('div.offer', {}, h('p', {}, t(text)), h('button.secondary', { onclick: () => wantPictures(true) }, t('pictures.get')));
+
 // ---------- armory
 function armory(place) {
   const l = loadout();
@@ -351,10 +366,11 @@ function armory(place) {
   if (!place.children.length) {
     const bench = h('div.bench', {}, h('div', { id: 'viewer' }), h('div.dots'), h('div.title'), h('div.figures'));
     place.append(h('section.p-armory', {}, h('div.column.left'), bench, h('div.column.right')));
-    viewer = new Viewer($('#viewer'), $('.dots'));
+    if (S.pictures) viewer = new Viewer($('#viewer'), $('.dots'));
+    else $('#viewer').append(offer('armory.no_viewer'));
   }
-  viewer.color(faction().color);
-  viewer.show(weapon.uid, weapon.attachments, weapon.skin);
+  viewer?.color(faction().color);
+  viewer?.show(weapon.uid, weapon.attachments, weapon.skin);
 
   const loadoutButton = (x) => {
     const first = C.weapons[x.weapons[0].uid];
@@ -505,7 +521,7 @@ function factions(place) {
     h(
       'button',
       { ...pressed(x.id === f.id), title: x.name, 'aria-label': x.name, style: { '--emblem': x.color }, onclick: () => ask('choose', { faction: x.id }) },
-      photo(x.emblem, 128),
+      face(x.emblem, 128, x.name),
     );
   put($('.emblems', place), f.id, () => C.factions.map(emblem));
   put($('.hero', place), [character.picture, outfit?.picture], () => photo(outfit?.picture || character.picture, 1024));
@@ -546,7 +562,7 @@ function abilityList(f, chosen) {
   const ultra = h(
     'div.ability',
     {},
-    h('div.diamond.logo.large', {}, photo(f.emblem, 128)),
+    h('div.diamond.logo.large', {}, face(f.emblem, 128, f.name)),
     h('div', {}, h('b', {}, f.ultra.name), h('p', {}, `${t('factions.ultra')}. ${f.ultra.about}`)),
   );
   return [f.abilities.map(one), f.abilities.length > 1 && both, ultra];
@@ -556,7 +572,7 @@ function abilityList(f, chosen) {
 function profile(place) {
   if (!place.children.length) {
     place.append(h('section.p-profile', {}, h('div.me'), h('div.column')));
-    if (!V.avatars)
+    if (!V.avatars && S.pictures)
       ask('avatars').then((answer) => {
         V.avatars = answer.pictures || [];
         if (V.page === 'profile') draw();
@@ -566,7 +582,7 @@ function profile(place) {
   put($('.me', place), [avatar, name, faction().id, opened()], () => {
     const rename = (e) => ask('settings', { name: e.target.value });
     return [
-      h('div.diamond' + (avatar ? '' : '.logo'), {}, photo(avatar || faction().emblem, 512)),
+      h('div.diamond' + (avatar ? '' : '.logo'), {}, face(avatar || faction().emblem, 512, name)),
       field(t('profile.name'), h('input', { type: 'text', maxLength: 20, value: name, disabled: opened(), 'data-focus': 'name', onchange: rename })),
       h('p', {}, t(opened() ? 'profile.name_locked' : 'profile.name_about')),
       field(t('ui.language'), ui.languages()),
@@ -581,7 +597,7 @@ function profile(place) {
   };
   put($('.column', place), [V.avatars, avatar], () => [
     h('h2', {}, t('profile.avatar')),
-    h('div.scroll', { 'data-scroll': 'avatars' }, h('div.avatars', {}, (V.avatars || []).map(button))),
+    S.pictures ? h('div.scroll', { 'data-scroll': 'avatars' }, h('div.avatars', {}, (V.avatars || []).map(button))) : offer('profile.no_avatars'),
   ]);
 }
 
@@ -599,12 +615,16 @@ function install(place) {
   };
   const button = (kind, action, text, disabled = off) => h('button.' + kind, { disabled, onclick: action }, t(text));
 
-  const { updates } = S.settings;
+  const { updates, pictures } = S.settings;
+  const withPictures = [
+    [false, t('pictures.without')],
+    [true, t('pictures.with')],
+  ];
   const whenToLook = [
     [true, t('update.on_opening')],
     [false, t('update.never')],
   ];
-  put($('.intro', place), [ready, task, found, off, !!C, problem, updates], () => [
+  put($('.intro', place), [ready, task, found, off, !!C, problem, updates, pictures], () => [
     h('h1', {}, t(ready ? 'install.title_ready' : 'install.title')),
     h('p', {}, t(ready ? 'install.about_ready' : found ? 'install.about_found' : 'install.about')),
     h(
@@ -621,6 +641,7 @@ function install(place) {
       'div.options',
       {},
       field(t('ui.language'), ui.languages()),
+      field(t('pictures.title'), select(withPictures, pictures, wantPictures, { off, label: t('pictures.title') })),
       S.version &&
         field(
           t('update.look'),

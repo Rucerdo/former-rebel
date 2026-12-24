@@ -26,11 +26,11 @@ Not in git, because they belong to each computer: `data/` and `assets/` (read fr
 It happens once, when pressing **Install**. The program of the game is packed on disk, so a few parts of it can only be read while it is open:
 
 1. `launcher/install.py` checks the header of the program on disk (its date and size must be those of the known version) and opens the game.
-2. `gamefiles/memory.py` checks that header again in the open process and, once the game has unpacked itself, five known bytes of its code. If they do not match, nothing else is read. Then it waits until the game has filled in some values that the messages use: read too early, they would come out wrong.
+2. `gamefiles/memory.py` checks that header again in the open process and, once the game has unpacked itself, the fingerprint of five bytes of it. If they do not match, nothing else is read. Then it waits until the game has filled in some values that the messages use: read too early, they would come out wrong.
 3. It reads a fixed list of pages, about 1.3 MB, with `ReadProcessMemory`, and checks that they are right by opening the beginning of the index of the game's files with them. The game is closed in a `finally`, whatever happens.
-4. Those pages stay in memory. Each reader runs in a process of its own and receives them through its standard input: `services` and `messages` take names and messages from them, `archive` and `oodle` use them to open the files of the game for `build_data`, `nav` and `launcher/prepare.py`.
+4. Those pages stay in memory. Each reader runs in a process of its own and receives them through its standard input: `services` and `messages` take names and messages from them, `archive` and `oodle` use them to open the files of the game for `build_data`, `nav` and, only if the player asked for the pictures, `launcher/prepare.py`.
 
-What stays on disk is the result: tables in `data/`; pictures, fonts and pieces of the weapons in `assets/`. Neither the pages, nor the key of the files, nor the index are written, so the launcher and the server work only with what was prepared.
+What stays on disk is the result: tables in `data/` and, if asked for, pictures and pieces of the weapons in `assets/`. Neither the pages, nor the key of the files, nor the index are written, so the launcher and the server work only with what was prepared.
 
 ## Before the match
 

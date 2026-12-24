@@ -1,5 +1,5 @@
 """Prepares the game folder: checks, installs and restores. It only places 5 files there and keeps the original of those it replaces.
-steps(folder) -> [{id, title, ok, text}]; install(folder, tell) leaves them all green.  py -m launcher.install [install [FOLDER] | restore]"""
+steps(folder) -> [{id, title, ok, text}]; install(folder, tell) leaves them all green.  py -m launcher.install [pictures] [install [FOLDER] | restore]"""
 
 import datetime
 import filecmp
@@ -40,8 +40,8 @@ TABLES = (
     ("gamefiles.build_data", paths.data("texts.json"), "install.reading_tables"),
     ("gamefiles.messages", paths.data("entry_messages.json"), "install.reading_messages"),
     ("gamefiles.nav", paths.data("nav", "himalaya.json.gz"), "install.reading_maps"),
-    ("launcher.prepare", assets.LIST, "install.reading_pictures"),
 )
+PICTURES = ("launcher.prepare", assets.LIST, "install.reading_pictures")  # only if the player asks for them
 # what version 0.1.0 left on disk: a copy of the program as it is in memory, and what was worked out from it
 OLD_COPIES = (paths.data("module.bin"), paths.data("message_ids.json"), os.path.join(paths.ASSETS, "index.bin"))
 OLD_COPY_IN_GAME = "unpacked_module.bin"
@@ -301,13 +301,26 @@ def _run(module, program, tell):
         return code, errors.read().decode(errors="replace").strip().split("\n")[-1]
 
 
-def build_tables(folder, tell):
+def remove_pictures():
+    for f in (assets.LIST, assets.MODELS):  # the list first: without it there are no pictures
+        if os.path.exists(f):
+            os.remove(f)
+    for folder in ("img", "weapons", "thumbnails", "fonts"):
+        folder = os.path.join(paths.ASSETS, folder)
+        for wait in (0.2, 1, 3, 0):  # a page may still be reading one of them
+            shutil.rmtree(folder, ignore_errors=wait > 0)
+            if not os.path.exists(folder):
+                break
+            time.sleep(wait)
+
+
+def build_tables(folder, tell, pictures=False):
     if paths.load_json(paths.data(TABLES_FILE), 1) != TABLES_VERSION:
-        for _, file, _ in TABLES:
+        for _, file, _ in (*TABLES, PICTURES):
             if os.path.exists(file):
                 os.remove(file)
         paths.save_json(paths.data(TABLES_FILE), TABLES_VERSION)
-    wanted = [x for x in TABLES if not os.path.exists(x[1])]
+    wanted = [x for x in ((*TABLES, PICTURES) if pictures else TABLES) if not os.path.exists(x[1])]
     program = read_program(folder, tell) if wanted else b""
     for module, file, text in wanted:
         tell(t(text))
@@ -341,7 +354,7 @@ def ready(listed=None):
     return all(x["ok"] for x in (listed or steps()))
 
 
-def install(folder, tell=lambda text: None):
+def install(folder, tell=lambda text: None, pictures=False):
     folder = search(folder)
     if not folder:
         raise Failure("install.not_the_game")
@@ -358,7 +371,9 @@ def install(folder, tell=lambda text: None):
     if not files_placed(folder):
         tell(t("install.copying"))
         place_files(folder)
-    build_tables(folder, tell)
+    if not pictures:
+        remove_pictures()
+    build_tables(folder, tell, pictures)
     make_certificates()
     tell(t("install.done"))
     return folder
@@ -366,7 +381,7 @@ def install(folder, tell=lambda text: None):
 
 if __name__ == "__main__":
     if "install" in sys.argv:
-        print(install(sys.argv[-1] if os.path.isdir(sys.argv[-1]) else locate() or paths.game(), print))
+        print(install(sys.argv[-1] if os.path.isdir(sys.argv[-1]) else locate() or paths.game(), print, "pictures" in sys.argv))
     if "restore" in sys.argv:
         print(t("install.restored", n=restore(paths.game())))
     for x in steps():

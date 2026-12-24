@@ -33,7 +33,6 @@ KINDS = {  # Windows does not always have them right
     ".gltf": "model/gltf+json",
     ".bin": "application/octet-stream",
     ".webp": "image/webp",
-    ".otf": "font/otf",
     ".svg": "image/svg+xml",
     ".json": "application/json",
 }
@@ -97,7 +96,7 @@ def _handler(window):
             cache = DAY
             if route.startswith("/assets/"):
                 f = inside(paths.ASSETS, route.removeprefix("/assets/"))
-            elif route.startswith(("/img", "/font/", "/thumbnail/")):
+            elif route.startswith(("/img", "/thumbnail/")):
                 try:
                     f = window.api.file(route, query)
                 except Exception as e:

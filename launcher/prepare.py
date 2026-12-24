@@ -1,7 +1,7 @@
-"""Everything the windows can show, taken out of the player's own game once, when installing: pictures at the sizes the pages ask for, and the pieces the
-weapons are assembled from. It ends in assets/, on this computer only, and from then on the launcher does not read the files of the game.
+"""The pictures of the launcher, only if the player asks for them: taken once out of their own game, at the sizes the pages ask for, with the pieces the
+weapons are assembled from. They end in assets/, on this computer only, and from then on the launcher does not read the files of the game.
 
-    img/ and fonts/        what the pages load
+    img/                   what the pages load
     weapons/tex/           textures of the weapons
     models.zip             pieces: meshes and how they are put together
     pictures.json          {picture: [sizes]}, written the last: with it, everything is there"""
@@ -14,7 +14,6 @@ from concurrent.futures import ProcessPoolExecutor
 import paths
 from launcher import assets, catalogue
 
-FONTS = {f"borda-{x}.otf" for x in ("bold", "medium", "regular")} | {"eurostilenextpro-semibold.otf"}
 CHEVRONS = catalogue.LOOSE + "frontend background/bc_ui_s2_bg_%s.dds"
 PAGES = ("battlepass", "factions", "home", "loadout", "profile")
 # longest side of each kind of picture, wherever it is shown in launcher/web. 0 = as it is
@@ -23,9 +22,7 @@ ABILITY, PIECE, BADGE, CHEVRON, DRAWING = (256,), (200,), (192, 256, 512), (1600
 
 
 def _wanted(name):
-    if name.endswith((".dds", ".mmb", ".mgraphobject")):
-        return any(x in name for x in ("/ui/", "/weapon", "/preview", "effect_textures", "sd_gn", "generic"))
-    return name.rsplit("/", 1)[-1] in FONTS
+    return name.endswith((".dds", ".mmb", ".mgraphobject")) and any(x in name for x in ("/ui/", "/weapon", "/preview", "effect_textures", "sd_gn", "generic"))
 
 
 def pictures(C, names):
@@ -112,11 +109,8 @@ def build(tell=print):
 
     J = _game()
     C = catalogue.everything(J.__contains__)
-    for folder in (assets.TEXTURES, assets.IMAGES, assets.FONTS):
+    for folder in (assets.TEXTURES, assets.IMAGES):
         os.makedirs(folder, exist_ok=True)
-    for font in FONTS:
-        with open(os.path.join(assets.FONTS, font), "wb") as f:
-            f.write(J.read(next(n for n in J if n.endswith("/" + font))))
     models, wanted = [g for g in graphs(C) if g in J], pictures(C, J)
     meshes, textures = pieces(J, models)
     with zipfile.ZipFile(assets.MODELS + ".tmp", "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:

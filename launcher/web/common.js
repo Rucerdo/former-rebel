@@ -32,6 +32,19 @@ export function h(what, props, ...children) {
   return e;
 }
 
+let pictures = false;
+/** Whether there are pictures of the game to show. When that changes everything is drawn again; -> true then */
+export function usePictures(on) {
+  if (on === pictures) return false;
+  pictures = on;
+  for (const place of ['#top', '#page', '#backdrop', '#bottom'].map((x) => $(x))) {
+    place.replaceChildren();
+    delete place.shown;
+    for (const key of Object.keys(place.dataset)) delete place.dataset[key];
+  }
+  return true;
+}
+
 export const url = (name, longest) => (name ? `/img?n=${encodeURIComponent(name)}${longest ? '&l=' + longest : ''}` : '');
 export function photo(name, longest, className = '') {
   const image = h('img' + (className && '.' + className), {
@@ -41,8 +54,15 @@ export function photo(name, longest, className = '') {
     onload: (e) => e.target.classList.add('ready'),
     onerror: (e) => e.target.classList.add('missing'),
   });
-  if (name) image.src = url(name, longest);
+  if (name && pictures) image.src = url(name, longest);
+  if (!pictures) image.hidden = true;
   return image;
+}
+/** the photo or, without pictures, the initials of what it shows */
+export function face(name, longest, text) {
+  const words = text.toUpperCase().match(/[\p{L}\d]+/gu) || [];
+  const initials = words.length > 1 ? words[0][0] + words.at(-1)[0] : (words[0] || '').slice(0, 2);
+  return pictures ? photo(name, longest) : h('b.initials', { 'aria-hidden': 'true' }, initials);
 }
 
 const post = (action, type, body) => fetch('/' + action, { method: 'POST', headers: { 'X-Key': KEY, 'Content-Type': type }, body });
@@ -199,9 +219,10 @@ export function brand(text) {
 }
 
 const CHEVRONS = 'battlecat/baked/ui/loose images/frontend background/bc_ui_s2_bg_';
-/** The photo behind everything and the chevrons of the game over it, both from the player's own copy */
+/** The photo behind everything and the chevrons of the game over it, both from the player's own copy, if they asked for them */
 export function backdrop(picture, chevrons, calm) {
   const e = $('#backdrop');
+  if (!pictures) return;
   e.classList.toggle('calm', calm);
   if (e.dataset.picture !== picture) {
     e.dataset.picture = picture;

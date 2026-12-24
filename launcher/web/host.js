@@ -23,6 +23,7 @@ const players = () => S.live.players || [];
 ui.follow((state) => {
   const wasOpen = S?.open;
   S = state;
+  ui.usePictures(S.pictures);
   if (!S.ready) V.page = 'prepare';
   else if (V.page === 'prepare') V.page = 'maps';
   if (S.open && !wasOpen) V.page = 'live';

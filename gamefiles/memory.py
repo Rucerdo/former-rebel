@@ -8,9 +8,9 @@ from ctypes import wintypes as W
 
 from gamefiles import image
 
-# The program this project knows, by what its header says and by a few bytes of its code, which are there once it has finished opening
+# The program this project knows, by what its header says and by the fingerprint of five bytes of its code, which are there once it has unpacked itself
 DATE, SIZE = 0x6758CFCE, 0xE43B000
-SIGN = 0x4268C10, bytes((0x0F, 0xB6, 0x41, 0x10, 0xC3))
+SIGN, SIGN_SIZE, SIGN_MARK = 0x4268C10, 5, 0x59F3CA96
 # Descriptions of its own types that the game fills in while it opens, and that the messages use: read before that, they would come out wrong
 FILLED = (0x706CEB8, 0x706D280, 0x706D400, 0x706CF30, 0x71D86B0)
 PAGE = 0x1000
@@ -64,6 +64,14 @@ class Process:
             return body.raw
 
 
+def fingerprint(body):
+    """FNV-1a, the same as in client/local_client.cpp"""
+    mark = 2166136261
+    for byte in body:
+        mark = (mark ^ byte) * 16777619 & 0xFFFFFFFF
+    return mark
+
+
 def check(head):
     """head = the first bytes of a program, on disk or in memory"""
     at = struct.unpack_from("<I", head, 60)[0] if head[:2] == b"MZ" else PAGE
@@ -77,7 +85,7 @@ def filled(process):
     if not head:
         return None
     check(head)
-    if process.read(SIGN[0], len(SIGN[1])) != SIGN[1]:
+    if fingerprint(process.read(SIGN, SIGN_SIZE) or b"") != SIGN_MARK:
         return None
     values = [process.read(at, 4) for at in FILLED]
     return values if all(values) and bytes(4) not in values else None

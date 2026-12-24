@@ -4,7 +4,9 @@
 
 1. Double-click `Former Rebel.bat`.
 2. If the game is not found by itself, press **Choose folder** and pick the one where it is installed.
-3. Press **Install**. It downloads the Python components that are missing and a 100 MB compiler that is erased at the end, builds the local library and the certificates, copies five files into the game, opens and closes the game once to read it, and prepares the maps, pictures and weapons. It takes about five minutes and leaves about 1.2 GB in the folder of the project.
+3. Press **Install**. It downloads the Python components that are missing and a 100 MB compiler that is erased at the end, builds the local library and the certificates, copies five files into the game, opens and closes the game once to read it, and prepares the maps. It takes a few minutes.
+
+The launcher shows names instead of pictures. If you want those of the game, with the weapons in 3D, choose **Installation → Pictures of the game → From my copy**: the game opens and closes once more, and they are taken from your own copy. It takes about four minutes and 1.2 GB in the folder `assets`. They are only for you: do not share that folder. **Without them** erases them.
 
 To undo it: **Installation → Uninstall**, and then delete the folder of the project and `%LOCALAPPDATA%\FormerRebel`.
 
@@ -20,7 +22,7 @@ When there is a new version, the launcher shows it at the top. Press it to see w
 ## The launcher
 
 - **Play:** mode, map, bots, warm-up and duration. **PLAY** takes a little over a minute and goes straight into the match.
-- **Armory:** weapons in 3D with their skins and attachments. The official loadouts only take changes of attachments and skin; your own ten are put together from scratch.
+- **Armory:** weapons with their skins and attachments, in 3D if you have the pictures. The official loadouts only take changes of attachments and skin; your own ten are put together from scratch.
 - **Factions:** character, outfit and ability.
 - **Profile:** name, avatar and language.
 

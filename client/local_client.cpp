@@ -430,10 +430,13 @@ static LONG CALLBACK OnBreak(PEXCEPTION_POINTERS e) {
     Used(i);
     return EXCEPTION_CONTINUE_EXECUTION;
 }
+// The program is packed until it has opened: this place of its code is recognised by its fingerprint (FNV-1a)
 static bool Unpacked() {
-    static const BYTE sig[5] = {0x0F, 0xB6, 0x41, 0x10, 0xC3};
     BYTE b[5];
-    return Read(g_base + AT[0], b, 5) && !memcmp(b, sig, 5);
+    if (!Read(g_base + AT[0], b, sizeof b)) return false;
+    DWORD mark = 2166136261u;
+    for (BYTE x : b) mark = (mark ^ x) * 16777619u;
+    return mark == 0x59f3ca96u;
 }
 static void Arm() {  // threads not seen before
     static DWORD done[4096];

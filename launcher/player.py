@@ -37,7 +37,7 @@ def thumbnail(key):
 def _catalogue(language, pictures):
     from launcher import catalogue
 
-    return catalogue.everything(pictures.__contains__)
+    return catalogue.everything(pictures.__contains__ if pictures else lambda name: False)
 
 
 class Api:
@@ -113,13 +113,44 @@ class Api:
             finally:
                 self.task["busy"] = False
                 self.steps(True)
+                if self.ready() and not os.path.exists(assets.LIST):
+                    self._want_pictures(False)  # they were left half done
                 self._read_game()
                 self.changed()
 
         threading.Thread(target=run, daemon=True).start()
 
     def do_install(self, d):
-        self._start(lambda tell: install.install(paths.game(), tell))
+        def work(tell):
+            self.assets.close()
+            install.install(paths.game(), tell, session.settings()["pictures"])
+
+        self._start(work)
+
+    def _want_pictures(self, on):
+        s = session.settings()
+        if s["pictures"] != on:
+            session.save(s | dict(pictures=on))
+
+    def do_pictures(self, d):
+        """takes them out of the game, or erases them. Before installing, only the choice is kept"""
+        on = bool(d.get("on"))
+
+        def work(tell):
+            self._want_pictures(on)
+            self.assets.close()
+            if on:
+                install.build_tables(paths.game(), tell, True)
+            else:
+                install.remove_pictures()
+            tell("")
+
+        if self.ready():
+            if self.session.process:
+                raise UserError("install.game_open")
+            return self._start(work)
+        self._want_pictures(on)
+        self.changed()
 
     def do_restore(self, d):
         self._start(lambda tell: tell(t("install.restored", n=install.restore(paths.game()))))
@@ -159,13 +190,13 @@ class Api:
 
     # --- state
     def do_catalogue(self, d):
-        if not self.ready() or not self.assets.pictures:
+        if not self.ready() or not self.assets.tried.is_set():
             return dict(missing=True)
         return _catalogue(i18n.language(), self.assets.pictures)
 
     def do_avatars(self, d):
         if not self.assets.pictures:
-            raise UserError("error.still_reading")
+            raise UserError("error.no_pictures")
         people = [p["picture"] for f in _catalogue(i18n.language(), self.assets.pictures)["factions"] for p in f["people"]]
         badges = sorted(filter(assets.badge, self.assets.pictures))
         return dict(pictures=people + badges)
@@ -178,6 +209,7 @@ class Api:
             task=self.task,
             match=self.session.state(),
             settings=session.settings(),
+            looked=self.assets.tried.is_set(),
             pictures=bool(self.assets.pictures),
             problem=self.assets.problem,
             version=self.version,
@@ -389,6 +421,8 @@ class Api:
         f = thumbnail(key)
         if not f or picture[:4] != b"RIFF" or len(picture) > THUMBNAIL_LIMIT:
             raise UserError("error.range")
+        if not self.assets.pictures:
+            return  # they were erased while the page was drawing it
         os.makedirs(THUMBNAILS, exist_ok=True)
         with open(f + ".tmp", "wb") as h:
             h.write(picture)

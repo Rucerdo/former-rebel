@@ -1,9 +1,11 @@
-"""Pictures, fonts and 3D weapons for the windows. launcher/prepare.py takes them out of the installed game and leaves them in assets/, on this computer only.
+"""Pictures and 3D weapons for the windows, only for those who ask for them: without them everything works, with names instead.
+launcher/prepare.py takes them out of the installed game and leaves them in assets/, on this computer only.
 None of it is distributed: everybody takes it from their own copy."""
 
 import functools
 import hashlib
 import json
+import multiprocessing
 import os
 import re
 import threading
@@ -25,7 +27,7 @@ SOCKETS = dict(
     UI_TriggerGrip="TriggerGrip",
     UI_Buttstock="ButtStock",
 )
-IMAGES, FONTS, WEAPONS = (os.path.join(paths.ASSETS, x) for x in ("img", "fonts", "weapons"))
+IMAGES, WEAPONS = (os.path.join(paths.ASSETS, x) for x in ("img", "weapons"))
 TEXTURES, MODELS, LIST = os.path.join(WEAPONS, "tex"), os.path.join(paths.ASSETS, "models.zip"), os.path.join(paths.ASSETS, "pictures.json")
 
 
@@ -78,6 +80,16 @@ def _pictures():
     return Prepared()
 
 
+def _end_with_the_launcher():
+    """without this, they stay alive with the files open if the launcher is cut short"""
+
+    def wait():
+        multiprocessing.parent_process().join()
+        os._exit(1)
+
+    threading.Thread(target=wait, daemon=True).start()
+
+
 def _assemble(parts, folder, name):
     from gamefiles import art
 
@@ -96,7 +108,7 @@ class Assets:
     def open(self):
         with self.lock:
             try:
-                self.pictures, self.problem = Prepared(), ""
+                self.pictures, self.problem = Prepared() if os.path.exists(LIST) else None, ""
             except Exception as e:
                 self.pictures, self.problem = None, f"{type(e).__name__}: {e}"
             self.tried.set()
@@ -113,16 +125,16 @@ class Assets:
     def _ready(self):
         self.tried.wait(60)
         if not self.pictures:
-            raise OSError(t("error.cannot_read_game", why=self.problem or "…"))
+            raise OSError(t("error.cannot_read_game", why=self.problem) if self.problem else t("error.no_pictures"))
         return self.pictures
 
     def serve(self, route, query):
-        """what the page asks for: /img?n=NAME&l=LONGEST SIDE and /font/NAME"""
-        if route == "/img":
-            longest = query.get("l", "")
-            return self._ready().file(query.get("n", "").lower(), min(LONGEST, int(longest)) if longest.isdigit() else 0)
-        name = route.removeprefix("/font/")
-        return os.path.join(FONTS, name) if route.startswith("/font/") and re.fullmatch(r"[a-z-]+\.otf", name) else None
+        """what the page asks for: /img?n=NAME&l=LONGEST SIDE"""
+        self.tried.wait(60)
+        if route != "/img" or not self.pictures:
+            return None
+        longest = query.get("l", "")
+        return self.pictures.file(query.get("n", "").lower(), min(LONGEST, int(longest)) if longest.isdigit() else 0)
 
     def weapon(self, uid, fitted=(), skin=None):
         """assembled weapon with those attachments and that skin: {gltf, key, sockets, paint}"""
@@ -143,8 +155,10 @@ class Assets:
         if not os.path.exists(file):
             self._ready()  # if it cannot be read, say so
             with self.lock:
+                if not self.pictures:  # closed while this one waited: do not open the files again
+                    raise OSError(t("error.no_pictures"))
                 if not self.workers:  # assembling a weapon takes a second or two: apart, so as not to stop the pictures
-                    self.workers = ProcessPoolExecutor(3)
+                    self.workers = ProcessPoolExecutor(3, initializer=_end_with_the_launcher)
                 work = self.working.get(key) or self.working.setdefault(key, self.workers.submit(_assemble, parts, folder, key))
             try:
                 work.result(90)

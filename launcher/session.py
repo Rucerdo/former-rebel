@@ -28,7 +28,19 @@ STEPS = (
     ("INSIDE", "progress.inside", 100),
 )
 DEFAULTS = dict(
-    warmup=20, minutes=None, rivals=4, allies=3, level=2, rival_faction=-1, name="Player", server="", servers=[], master="", avatar="", updates=True
+    warmup=20,
+    minutes=None,
+    rivals=4,
+    allies=3,
+    level=2,
+    rival_faction=-1,
+    name="Player",
+    server="",
+    servers=[],
+    master="",
+    avatar="",
+    updates=True,
+    pictures=False,
 )
 
 

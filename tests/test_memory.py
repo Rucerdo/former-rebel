@@ -21,17 +21,22 @@ def header(date=memory.DATE, size=memory.SIZE):
     return bytes(head)
 
 
+MARK = b"known"  # made up: the real bytes are of the game, and only their fingerprint is known here
+assert memory.fingerprint(b"") == 0x811C9DC5 and memory.fingerprint(b"a") == 0xE40C292C, "FNV-1a, the same as in client/local_client.cpp"
+memory.SIGN_MARK = memory.fingerprint(MARK)
+
+
 class Program:
     """an open program, without opening any"""
 
     base = 0x7FF600000000
 
-    def __init__(self, head, sign=memory.SIGN[1], empty=()):
+    def __init__(self, head, sign=MARK, empty=()):
         self.head, self.sign, self.empty, self.asked = head, sign, empty, []
 
     def read(self, at, size):
         self.asked.append((at, size))
-        if at == memory.SIGN[0]:
+        if at == memory.SIGN:
             return self.sign
         if at in self.empty:
             return bytes(size)
@@ -119,6 +124,51 @@ with tempfile.TemporaryDirectory() as folder:
     install.remove_old_copies(folder)
     install.remove_old_copies(folder)
     assert sorted(os.listdir(folder)) == ["game.exe", "local_client.log"]
+
+# the pictures: only for those who ask for them, and nothing is left of them when they no longer want them
+with tempfile.TemporaryDirectory() as folder:
+    kept = (
+        install.paths.ASSETS,
+        install.assets.LIST,
+        install.assets.MODELS,
+        install.PICTURES,
+        install.TABLES,
+        install.TABLES_FILE,
+        install._run,
+        install.read_program,
+    )
+    table = os.path.join(folder, "table.json")
+    install.paths.ASSETS = folder
+    install.assets.LIST, install.assets.MODELS = (os.path.join(folder, x) for x in ("pictures.json", "models.zip"))
+    install.PICTURES = ("pictures", install.assets.LIST, "install.reading_pictures")
+    install.TABLES, install.TABLES_FILE = (("table", table, "install.reading"),), os.path.join(folder, "version.json")
+    ran = []
+
+    def run(module, program, tell):
+        ran.append(module)
+        open({"table": table, "pictures": install.assets.LIST}[module], "w").close()
+        return 0, ""
+
+    install._run, install.read_program = run, lambda folder, tell: ran.append("game") or b""
+    build = lambda *pictures: (ran.clear(), install.build_tables(folder, lambda text: None, *pictures), list(ran))[2]
+    assert build() == ["game", "table"] and build() == []
+    assert build(True) == ["game", "pictures"] and build(True) == []
+    open(install.assets.MODELS, "w").close()
+    for name in ("img", "weapons", "thumbnails", "fonts"):  # fonts: from 0.1.0
+        os.makedirs(os.path.join(folder, name, "inside"))
+    install.remove_pictures()
+    install.remove_pictures()
+    assert sorted(os.listdir(folder)) == ["table.json", "version.json"]
+    (
+        install.paths.ASSETS,
+        install.assets.LIST,
+        install.assets.MODELS,
+        install.PICTURES,
+        install.TABLES,
+        install.TABLES_FILE,
+        install._run,
+        install.read_program,
+    ) = kept
 
 # with only those parts the messages come out the same as with the whole program
 if os.environ.get(image.FILE) and os.path.exists(paths.data("entry_messages.json")):

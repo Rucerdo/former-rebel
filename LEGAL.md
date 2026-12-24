@@ -15,14 +15,14 @@ A server and a launcher, written by its contributors, that let people who alread
 
 Code written for this project, and the third-party parts listed in [THIRD_PARTY.md](THIRD_PARTY.md). There are no files, pictures, sounds, texts or code of the game, nor material leaked or taken from its makers.
 
-There are names, numbers and formats that both programs need in order to understand each other: identifiers, layouts of messages and positions in the program. They were found by studying how an installed copy works, with the purpose of making this independent program work with it. What it does on the player's computer, including what it reads from the installed copy and what it changes, is described in the [README](README.md#what-it-changes-on-your-computer).
+There are names, numbers and formats that both programs need in order to understand each other: identifiers, layouts of messages and positions in the program. They were found by studying how an installed copy works, with the purpose of making this independent program work with it. The installer takes from that copy what is needed to play; the pictures and weapon models that the launcher can show are only taken if the player asks for them, and stay on that computer. What it does on the player's computer, including what it reads from the installed copy and what it changes, is described in the [README](README.md#what-it-changes-on-your-computer).
 
 ## What is asked of users
 
 - Use a copy of the game you obtained lawfully. The terms you accepted with it, and the laws of your country, may limit what you can do with it: it is up to you to check them.
 - Do not make money with it: see [below](#not-for-profit).
 - Do not use the names, logos or pictures of the game or of its makers in a way that suggests that they are behind it.
-- Do not share game files here, or through servers or communities that use this project.
+- Do not share game files, nor the folders `data` and `assets`, here, or through servers or communities that use this project.
 
 ## Not for profit
 
