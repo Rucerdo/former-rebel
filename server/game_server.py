@@ -21,7 +21,7 @@ from server.announcer import Announcer, Medals
 from server.bots import Human, mounted_weapon, op437
 from server.doors import Doors
 from server.effects import GRENADE, M79
-from server.match_state import IN_GAME
+from server.match_state import IN_GAME, PREPARES
 from server.op_names import NAMES
 from server.placement import Placement
 from server.scoreboard import ALIVE, DEAD, I_AM
@@ -748,6 +748,8 @@ def _session(conn, log, pu, h, S):
                 waiting.sort(key=lambda x: x[0])
             if phase == IN_GAME:
                 gates.open_it()
+            elif phase == PREPARES:
+                gates.shut_it()
             if time.time() > given[1]:
                 dress()
         if started and pu.orders:

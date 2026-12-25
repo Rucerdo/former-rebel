@@ -303,6 +303,7 @@
   "host.address_in_use": "Diese Adresse nutzt ein anderer Server, oder das Spiel ist auf diesem PC geöffnet.",
   "host.phase.warmup": "Vorbereitung",
   "host.phase.in_game": "Im Spiel",
+  "host.phase.round_over": "Ende der Runde",
   "host.phase.over": "Ende der Partie",
   "host.phase.results": "Ergebnisse",
   "host.phase_left": "{phase}, noch {time}",

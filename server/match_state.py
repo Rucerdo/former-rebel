@@ -1,8 +1,10 @@
 """Team match (times and limit of Domination from the game): scores, clock, winner and end screens.
 op272 = state, duration, time left, 0, paused; op33 = points of the 12 teams; op277 = limit; op282 = visible clock;
-op278 = list of winning teams (empty = draw). States: 10 preparation (doors close), 11 in game, 15 VICTORY/DEFEAT/DRAW, 17 WINNERS/DEFEATED."""
+op278 = list of winning teams (empty = draw); op271 = rounds; op486 = overtime. States: 10 preparation (doors close), 11 in game, 13 end of a round, 15 VICTORY/DEFEAT/DRAW, 17 WINNERS/DEFEATED.
+"""
 
 import os
+import struct
 import time
 
 
@@ -18,7 +20,10 @@ def zz(v):
     return varint(v << 1)
 
 
-PREPARES, IN_GAME, ENDED, RESULTS = 10, 11, 15, 17
+PREPARES, IN_GAME, ROUND_ENDED, ENDED, RESULTS = 10, 11, 13, 15, 17
+BETWEEN = 8  # seconds from one round to the preparation of the next
+LEAST = 5  # seconds of preparation of the second round, even without warm-up
+LATE, LATEST = 3, 180  # overtime: seconds since somebody was at it for it to start, and the longest it lasts
 
 
 def op272(stage, lasts=0, remains=None, pause=False):
@@ -33,6 +38,22 @@ def op487(lasts, pause=False):
 
 def op488(roles):
     return b"".join(map(zz, (list(roles) + [0] * 12)[:12])) + b"\0"  # role of each team: 1 attacker, 2 defender, 0 none
+
+
+def op271(done, lasts=None):
+    """rounds played [(duration, time played, winner, points)] and, with lasts, the one under way"""
+    b = varint(len(done) + (lasts is not None))
+    for whole, played, wins, points in done:
+        b += zz(int(whole * 1000)) + zz(int(played * 1000)) + b"\1" + zz(wins) + varint(12) + b"".join(map(zz, [*points] + [0] * 10))
+    if lasts is not None:
+        b += zz(int(lasts * 1000)) + b"\0\0" + varint(12) + bytes(12)
+    return b + b"".join(zz(sum(r[2] == team for r in done)) for team in range(12)) + b"\0"
+
+
+def op486(left=None, drains=0.0, stopped=False):
+    """bar of the overtime: what is left of it, from 0 to 1, and how much goes each second; without left, none"""
+    on = left is not None
+    return struct.pack("<2f", left if on else -1, drains if on else 0) + bytes([on | (on and stopped) << 1])
 
 
 def op33(points):
@@ -92,17 +113,27 @@ class Match:
         self.until = 0
         self.held = None  # seconds left while the clock is stopped
         self.points = [0, 0]
+        self.rounds, self.round, self.done = 1, 0, []  # how many a match has, the current one from 0 and those played
+        self.began = 0  # when the current one started
+        self.beat = None  # seconds the first attack took to get everything: the second has to be quicker
+        self.late = None  # overtime: [seconds left, last time looked at, when it ends at the latest, whether it is stopped]
+        self.mode = None  # the zones or whatever the mode has: they say whether there is overtime
         self.goes_on = None  # goes_on() -> True if it has already started something else (map rotation)
         self.order = None  # order() -> [[players of team 0, the best first], [team 1]] for the final summary
 
     def place(self, stage, lasts):
         self.stage = stage
         self.held = None
+        self.stops_late()
         self.until = self.watch() + lasts
+        if stage == IN_GAME:
+            self.began = self.watch()
         self.send(272, op272(stage, lasts), f"op272 state {stage}, {lasts:g} s")
 
     def begins(self):
         self.points = [0, 0]
+        self.round, self.done, self.beat = 0, [], None
+        self.tell_rounds(self.lasts)
         self.send(278, op278([]), "op278 without winner")
         self.send(277, zz(self.limit), f"op277 limit {self.limit}")
         self.send(33, op33(self.points), "op33 0-0")
@@ -112,6 +143,9 @@ class Match:
         else:
             self.start_up(IN_GAME, self.lasts)
 
+    def tell_rounds(self, lasts=None):
+        self.rounds > 1 and self.send(271, op271(self.done, lasts), f"op271 round {self.round + 1} of {self.rounds}")
+
     def start_up(self, stage, lasts):  # from paused to running: that is how the clock starts
         self.send(273, op273(lasts), "op273 duration of the states")
         self.send(272, op272(stage, lasts, pause=True), "op272 paused")
@@ -120,6 +154,7 @@ class Match:
     def repeats(self):
         """the whole state, for whoever arrives halfway through the match"""
         q = max(0, self.until - self.watch()) if self.held is None else self.held
+        self.tell_rounds(self.lasts if self.stage in (PREPARES, IN_GAME) else None)
         self.send(278, op278([]), None)
         self.send(277, zz(self.limit), None)
         self.send(33, op33(self.points), None)
@@ -133,12 +168,19 @@ class Match:
             return
         self.points[team] += n
         self.send(33, op33(self.points), f"op33 {self.points[0]}-{self.points[1]}")
-        if self.limit and self.points[team] >= self.limit:
+        if self.limit and self.points[team] >= self.limit or self.round and team == self.mode.attacker and self.points[team] > self.points[1 - team]:
             self.finish()
+
+    def reach(self, team, n):
+        """that team has n points in all"""
+        n > self.points[team] and self.point(team, n - self.points[team])
 
     def extend(self, seconds):
         """Adds time to the match under way"""
         self.until += seconds
+        if self.beat:
+            self.until = min(self.until, self.began + self.beat)
+        self.until > self.watch() and self.stops_late()
         q = max(0, self.until - self.watch())
         self.send(272, op272(IN_GAME, max(self.lasts, q), q), f"op272 left {q:.0f} s")
 
@@ -156,9 +198,63 @@ class Match:
     def falls(self, team):
         self.kills and self.point(1 - team)  # somebody of that team dies
 
-    def finish(self):
+    def stops_late(self):
+        if self.late:
+            self.late = None
+            self.send(486, op486(), "op486 no overtime")
+
+    def goes_late(self):
+        """the time is over: whether it goes on because somebody is still at it. The bar empties while nobody is"""
+        full = self.mode.OVERTIME if self.mode else None
+        t = self.watch()
+        if full is None or self.beat and t >= self.began + self.beat:
+            return False
+        at_it = self.mode.pressing()
+        if not full:
+            return at_it
+        if not self.late:
+            if t - self.mode.pressed > LATE:
+                return False
+            self.late = [full, t, t + LATEST, None]
+        L = self.late
+        stopped = at_it and t < L[2]
+        L[0] -= 0 if L[3] else t - L[1]
+        L[1] = t
+        if stopped != L[3] and L[0] > 0:
+            L[3] = stopped
+            self.send(486, op486(L[0] / full, 1 / full, stopped), f"op486 overtime, {'stopped' if stopped else 'goes'}, left {L[0]:.1f} s")
+        return L[0] > 0
+
+    def ends_round(self):
+        """the attack is over and the teams change sides"""
+        a = self.mode.attacker
+        whole = bool(self.limit) and self.points[a] >= self.limit
+        t = self.watch() - self.began
+        self.done.append((self.lasts, t, a if whole else 1 - a, list(self.points)))
+        if whole:
+            self.beat = t
+        self.tell_rounds()
+        self.place(ROUND_ENDED, BETWEEN)
+
+    def next_round(self):
+        self.round += 1
+        self.mode.restart()
+        lasts = min(self.lasts, self.beat or self.lasts)
+        self.tell_rounds(lasts)
+        self.start_up(PREPARES, max(self.warmup, LEAST))
+
+    def winner(self):
+        """team that wins, or None. With everything taken by both, whoever was quicker: the second, or it would not have had time"""
         a, b = self.points
-        g = [] if a == b else [0 if a > b else 1]
+        if a == b:
+            return self.mode.attacker if self.round and self.limit and a >= self.limit else None
+        return 0 if a > b else 1
+
+    def finish(self):
+        if self.round + 1 < self.rounds:
+            return self.ends_round()
+        w = self.winner()
+        g = [] if w is None else [w]
         if self.order:
             from server.scoreboard import stop  # scoreboard does not depend on match_state, but this way the module can be used on its own
 
@@ -189,9 +285,11 @@ class Match:
         if self.stage is None or self.watch() < self.until:
             return
         if self.stage == PREPARES:
-            self.start_up(IN_GAME, self.lasts)
+            self.start_up(IN_GAME, min(self.lasts, self.beat or self.lasts))
         elif self.stage == IN_GAME:
-            self.finish()
+            self.goes_late() or self.finish()
+        elif self.stage == ROUND_ENDED:
+            self.next_round()
         elif self.stage == ENDED:
             self.place(RESULTS, 20)
         elif not self.goes_on or not self.goes_on():

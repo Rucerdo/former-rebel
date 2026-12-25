@@ -156,6 +156,10 @@ class Capture:
     EACH_ONE, MOST = 0.25, 6  # what each soldier beyond the first adds, and how many count
     RESPAWN = 1.8  # least seconds dead
     KILLS = False  # whether they give points
+    ROUNDS = 1
+    OVERTIME = None  # seconds of the bar that empties when the time is over and nobody is at it; 0, ends at once; None, there is no overtime
+    attacker = 0
+    pressed = -math.inf  # last time somebody was at it
     arena = None  # sheet of the map in maps.json, and its points to return to the match in this mode (modes.py sets both)
     returns = ()
     phase = 0
@@ -251,6 +255,10 @@ class Capture:
         k = max(range(len(self.returns)), key=worth)
         self.used[k] = t
         return self.returns[k]
+
+    def pressing(self):
+        """whether somebody is at it now, so that the time over does not end the match"""
+        return False
 
     def falls(self, who, team, pos):
         """somebody of that team has died there"""

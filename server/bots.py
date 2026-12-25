@@ -808,13 +808,13 @@ class Bots:
                 self.L.append(b)
                 self.t and self.waiting.append(b)
 
-    def create(self, delay=0):
-        """all at their spawn, one by one so as not to flood the game. delay = seconds until the first"""
+    def create(self, delay=0, first=True):
+        """all at their spawn, one by one so as not to flood the game. delay = seconds until the first; first = first round: what they did starts from zero"""
         for b in self.L:
             b.take_off()
         self.waiting = list(self.L)
         self.t = time.time() + delay
-        for h in self.H:
+        for h in self.H if first else ():
             h.streak = 0
             h.touched = {}
             if h.announcer:

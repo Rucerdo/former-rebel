@@ -49,6 +49,7 @@ class Deathmatch(Capture):
 
 class HotShot(Deathmatch):
     KILLS = False
+    OVERTIME = 0
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
@@ -72,6 +73,11 @@ class HotShot(Deathmatch):
             a = turn + 2 * math.pi * k / n
             r = 0.8 * (n > 1)
             self.drop([pos[0] + math.sin(a) * r, pos[1], pos[2] + math.cos(a) * r], team)
+
+    def pressing(self):
+        """the match goes on while the team of the Hot Shot is not ahead"""
+        team = next((team for who, team, _ in self.living() if who == self.hot), None)
+        return team is not None and self.pvp.points[team] <= self.pvp.points[1 - team]
 
     def forget(self, who):
         """that life is over: what they had picked up no longer counts"""
@@ -166,11 +172,12 @@ class HotShot(Deathmatch):
                 who == self.hot and self.paint(MARK, p, self.index(who, None), hidden=who)
 
     def secures(self, who, team):
+        t = self.watch()
         n = WORTH if who == self.hot else 1
         self.held[who] = self.held.get(who, 0) + n
         self.shows_held(who)
-        if not self.hot and self.held[who] >= HOT:
-            self.hot, self.marks = who, 0
+        if not self.hot and self.held[who] >= HOT and t < self.pvp.until:
+            self.hot, self.marks = who, 0  # not in overtime: it would never end
             self.shows_hot()
         self.picks(who, n * POINTS)
         self.pvp.point(team, n)

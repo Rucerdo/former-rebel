@@ -41,7 +41,12 @@ class Doors:
         self.sig = 0
         self.n = {}  # when the map reloads, the game shuts them again
 
-    def open_it(self):
+    def shut_it(self):
+        """Call it often during the preparation: it puts back those that were opened"""
+        if self.i is not None:
+            self.open_it(0)
+
+    def open_it(self, down=KILL):
         """Call it often during the match"""
         t = self.watch()
         if not self.L or t < self.sig:
@@ -59,4 +64,4 @@ class Doors:
                 continue
             self.n[n] = self.n.get(n, 0) + 1
             if self.n[n] <= TIMES:
-                self.send(315, op315(self.i + n, x, y - KILL, z), f"op315 opens the door {n}")
+                self.send(315, op315(self.i + n, x, y - down, z), f"op315 {'opens' if down else 'shuts'} the door {n}")

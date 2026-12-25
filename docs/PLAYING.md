@@ -42,7 +42,7 @@ To play on a server opened on your own computer, use the address shown in its **
 |---|---|---|
 | Domination | Three zones, each one you hold gives points. A zone of the rivals has to be cleared first; more teammates inside are quicker. First to 750 | 10 min |
 | Occupy | One zone that moves every minute, for whoever is in it alone. The clock stops while somebody holds it. First to 250 | 5 min |
-| Zone Control | One side attacks five zones in order, the other defends them. Up to three teammates take it faster. Each zone taken adds time | 3 min |
+| Zone Control | One side attacks five zones in order, the other defends them; then they change sides. Up to three teammates take a zone faster, and each one taken adds time. The attack does not end while somebody is on a zone. Whoever gets further wins; with everything taken by both, whoever was quicker | 3 min each attack |
 | Team Deathmatch | No zones: each rival brought down is a point. First to 100 | 10 min |
 | Hot Shot | Whoever falls leaves a bounty on the ground. A rival's gives a point to whoever picks it up; a teammate's is only taken away from the others. With three in one life you become the Hot Shot: each is worth three, and you leave three when you fall. First to 125 | 10 min |
 

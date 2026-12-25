@@ -36,6 +36,11 @@ for m, L in DOORS.items():
     t[0] += EVERY
     P.open_it()
     assert [x for x, _ in o].count(26) == 1 and len(o) == 2 * k - 1
+    k = len(o)
+    P.close()
+    P.shut_it()  # for the second round, back to where they were
+    assert o[k:] and {b[-8:-4] for _, b in o[k:]} <= {struct.pack("<f", d[2]) for d in L}
+    del o[k:]
     e.uids = [bytes(16)] * 50 + [struct.pack("<QQ", int(d[0][:16], 16), int(d[0][16:], 16)) for d in L]
     for op, b in o:
         q, *r = e.parse(op, b)

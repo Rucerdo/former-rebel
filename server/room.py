@@ -520,12 +520,14 @@ class Room:
         if self.pvp.stage != self.phase:
             new_one = self.pvp.stage == PREPARES and self.phase is not None
             self.phase = self.pvp.stage
-            if new_one:  # new match: everybody to the spawn
+            if new_one:  # new match or new round: everybody to the spawn
                 for e in self.E:
                     e.outside()
-                self.zones.restart()
-                self.scoreboard.zero()
-                self.rv.create()
+                first = not self.pvp.round
+                if first:
+                    self.zones.restart()
+                    self.scoreboard.zero()
+                self.rv.create(first=first)
                 for h in self.H:
                     h.translate()
         self.zones.turn()

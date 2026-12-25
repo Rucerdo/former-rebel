@@ -104,7 +104,7 @@ class Occupy(Capture):
 MODES = {
     "domination": ("Domination", "32D246155A84B74C000081A5896DB545", Domination, 750, 10),
     "occupy": ("Occupy", "32D246155B16ED5F0000E1F253397A48", Occupy, 250, 5),
-    "zonecontrol": ("Zone Control", "4EF8D9875F2891120002D553BFFEDF15", Control, 5, 3),
+    "zonecontrol": ("Zone Control", "4EF8D9875F2891120002D553BFFEDF15", Control, 500, 3),
     "deathmatch": ("Team Deathmatch", "4EF8D9875D1CDE0F00032C3AEB9794A9", Deathmatch, 100, 10),
     "hotshot": ("Hot Shot", "7720D958630506B0000A4A30569EEE87", HotShot, 125, 10),
 }
@@ -149,6 +149,7 @@ def create(mode, arena, send, uid_table, pvp, where, **k):
     pvp.lasts = 60 * float(os.environ.get("FR_MINUTES", minutes))
     pvp.kills = group.KILLS
     z = group(send, uid_table, pvp, where, **k)
+    pvp.mode, pvp.rounds = z, group.ROUNDS
     z.arena = MAPS[arena]
     z.returns = z.arena["returns"].get("domination" if issubclass(group, Deathmatch) else mode, [])
     return z

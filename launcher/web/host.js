@@ -5,7 +5,7 @@ const { $, ask, counter, field, h, photo, plural, put, question, segments, selec
 const PAGES = ['live', 'maps', 'settings', 'bans'];
 const CHEVRONS = { live: 'battlepass', maps: 'home', settings: 'loadout', bans: 'profile', prepare: 'factions' };
 const IN_GAME = 11;
-const PHASES = { 10: 'warmup', [IN_GAME]: 'in_game', 15: 'over', 17: 'results' };
+const PHASES = { 10: 'warmup', [IN_GAME]: 'in_game', 13: 'round_over', 15: 'over', 17: 'results' };
 const EVERYBODY = '0.0.0.0';
 let S = null;
 const V = { page: 'maps', who: null };
