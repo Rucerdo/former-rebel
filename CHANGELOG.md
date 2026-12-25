@@ -2,7 +2,7 @@
 
 ## 0.1.3
 
-Part of what is new has only been checked without the game: tell us about anything that goes wrong.
+Part of what is new has only been checked partially but patching and checking takes time without your support hehe: tell us about anything that goes wrong.
 
 **After updating, press Install again**: there are new lists, those of the emojis and of the final scenes, and the picture of the smoke grenade. It takes a few minutes.
 
@@ -51,7 +51,7 @@ Part of what is new has only been checked without the game: tell us about anythi
 
 Thanks to the **BattleCat** team: playing on their version helped us find improvements for ours, in gameplay and in network code.
 
-Licence: the project is now under the GNU GPL, version 3, instead of CC BY-NC-SA 4.0. It can be mixed with other programs under that licence, and whoever shares a changed version has to give its source code.
+Licence: the project is now under the GNU GPL, version 3, instead of CC BY-NC-SA 4.0. It can be mixed with other programs under that licence.
 
 ## 0.1.2
 
