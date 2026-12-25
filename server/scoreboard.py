@@ -89,6 +89,12 @@ def op34(event, killer, dies, weapon, head=False, pos=(0, 0, 0), ability_id=0, m
     )
 
 
+def op17_falls(dies, killer, weapon, pos, clock):
+    """who has died and by whom: the scripts of the game that count kills listen to it"""
+    b = varint(dies) + b"\2" + varint(0x14) + zz(clock) + varint(killer) * 3 + varint(weapon) * 2 + b"\0" + zz(0) * 2 + varint(weapon) * 2
+    return b + struct.pack("<3f", *pos) * 2 + b"\0" + zz(0) * 2
+
+
 def stop(send, op, f, text):
     """sends f(who): in the room (room.py) each player gets their own, because oneself is always number 2 of the table and another for the rest. Without a room, f(None)"""
     g = getattr(send, "each_one", None)
@@ -153,8 +159,8 @@ class Scoreboard:
             self.J[uid][a] += b
         self.send_to(uid)
 
-    def kill(self, killer, dies, weapon, head=False, pos=None, ability_id=None, melee=False):
-        """ability_id = definition of the ability that kills, instead of the weapon"""
+    def kill(self, killer, dies, weapon, head=False, pos=None, ability_id=None, melee=False, clock=None):
+        """ability_id = definition of the ability that kills, instead of the weapon. clock = {who dies: the time of what comes next about them, for the rest under None}"""
         if not self.uid_table or killer not in self.J or dies not in self.J:
             return
         i = self.uid_table()
@@ -167,6 +173,10 @@ class Scoreboard:
             lambda q: op34(i, self.sees(killer, q), self.sees(dies, q), 0 if ability_id else i + 1, head, pos or (0, 0, 0), i + 1 if ability_id else 0, melee),
             f"op34 {self.J[killer]['title']} kills {self.J[dies]['title']}" + (" in the head" if head else " with a blow" if melee else ""),
         )
+        for u in {killer, dies} if clock else ():  # the scripts of both count it
+            t = clock.get(dies if u == dies else None, clock.get(dies))
+            f = lambda q: op17_falls(self.sees(dies, q)["i"], self.sees(killer, q)["i"], i + 1, pos or (0, 0, 0), t) if q and q.u == u else None
+            stop(self.send, 17, f, f"op17 {self.J[dies]['title']} has fallen")
 
     def reacts(self, dies, emoji, event=None):
         """whoever has died answers with an emoji: everybody sees it beside that kill, once. event = the kill, as their game says it"""

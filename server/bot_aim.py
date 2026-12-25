@@ -52,8 +52,8 @@ class Aim:
         self.left, self.burst = self.clip, self.new_burst()
         self.ready = t + RELOADS
 
-    def fire(self, t, d, error):
-        """a bullet at a body d metres away. Returns (damage, whether the head was hit, error sideways and upwards in metres)"""
+    def fire(self, t, d, error, helmet=False):
+        """a bullet at a body d metres away. Returns (damage, whether the head was hit, error sideways and upwards in metres). helmet = the head hurts like the body"""
         self.left -= 1
         self.burst -= 1
         self.ready = max(self.ready + self.every, t - 0.05 + self.every)
@@ -71,5 +71,5 @@ class Aim:
             if abs(u) < BODY[0] and abs(v) < BODY[1]:
                 h = self.pellets == 1 and v > HEAD and abs(u) < 0.12
                 head = head or h
-                harm += weapons.damage(self.weapon, d, h)
+                harm += weapons.damage(self.weapon, d, h and not helmet)
         return round(harm * own("FR_RIVAL_DAMAGE", HARM, self.level)), head, x, y

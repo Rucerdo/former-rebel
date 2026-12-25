@@ -97,6 +97,9 @@ STATUS = {  # what a person notices while it lasts -> (rule of the game, script 
     "wire": ("93D308656228885A000C50DD90E96626", "statuseffect_skill016"),
     "punch": ("3AC9E53865FA6A390004E90FDE451392", "statuseffect_skill023"),
     "swarm": ("3AB3094D64E410F90004E5CFC20DCEFE", "statuseffect_ultra006"),
+    "embers": ("271647AA620E07E3001178F136ACCFA2", "statuseffect_incendiary"),
+    "near": ("271647AA608242910035A7D371611749", "statuseffect_proximityheal"),
+    "smoke": ("56F094C865F339770004A46792FF965E", None),
 }
 SHIELD = {  # shields in the hand: (module, object, script that readies it, health)
     "plating": ("08F4C1EE61D89FCF0002D0B7D3338E6C", "08F4C1EE61D65F310002D0A725C42BFD", "08F4C1EE61D76A380003148BA67F3919", 800),

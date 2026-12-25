@@ -16,7 +16,7 @@ from server.zstd_stream import Decoder, Encoder
 
 CONNECTION_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
 
-from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, profiles, room, skills, weapons
+from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, passives, profiles, room, scripts, skills, weapons
 from server.announcer import Announcer, Medals
 from server.bots import Human, mounted_weapon, op437
 from server.doors import Doors
@@ -95,11 +95,11 @@ def heal(m, health=None, h=None):
     return varint(AGENT) + b"\0\1" + m[p : i + 1] + zz(room.first_clock(m)[1] if h is None else h) + m[f:e] + v
 
 
-def op22(by, i, weapon, part, origin, pos, lost, harm):
+def op22(by, i, weapon, part, origin, pos, lost, harm, burn=False):
     """somebody hits the player: their screen shows from where (a red mark round the sight), shakes and sounds. All but the places and the health are places in the table"""
-    hit = 2 | 1 << 3  # it hits, and it is a normal hit
+    hit = 2 | 1 << 3 | burn << 6  # it hits, it is a normal hit, and what burns comes from nowhere
     b = varint(by) + struct.pack("<3f", *origin) + bytes([hit]) + varint(weapon) + struct.pack("<3f", *pos) + varint(part) + b"\0" + varint(i)
-    return b + b"\0" + zz(lost) + b"\1" + zz(0) + zz(0) + struct.pack("<3f", harm, 0, 8)
+    return b + b"\0" + zz(lost) + b"\1" + zz(3 if burn else 0) + zz(0) + struct.pack("<3f", harm, 0, 8)
 
 
 def read_blow(m):
@@ -318,7 +318,9 @@ def ammo_of(i, n):
 
 AEGIS = "D68B02A45F6B22DD0002F702AE7FDD86"  # player_weapon_Ultimate_TankShield
 WEAPON_DROPS = "1D1DB086611309B6000323CACACCBA1B"  # player_weapon_dropped_trajectory
-GRENADE_COOLDOWN = float(os.environ.get("FR_GRENADE_COOLDOWN", "20"))  # own value: seconds until the next one
+GRENADE_COOLDOWN = float(
+    os.environ.get("FR_GRENADE_COOLDOWN", "0")
+)  # seconds until the next one for everybody; 0 = as in the game: on respawning, and DedSec makes another one
 
 STATE = int(os.environ.get("FR_STATE", "11"))  # state the match starts with: 8 = choose faction and loadout, 11 = in game
 
@@ -559,7 +561,7 @@ def _session(conn, log, pu, h, S):
             j = S.scoreboard.J.get(by[0]) and S.scoreboard.sees(by[0], h)
             if j:
                 up = lambda q: (q[0], q[1] + 1.2, q[2])
-                send(22, op22(j["i"], AGENT, *ef.paint.put(by[1], TORSO), up(by[2]), up(p), n, n), None)
+                send(22, op22(j["i"], AGENT, *ef.paint.put(by[1], TORSO), up(by[2]), up(p), n, n, by[3]), None)
         b = order_health(h.health)  # the health of the local player goes in its own confirmed order; op17 does not change it
         if b:
             send(3, b, f"op3 you are hit: health {h.health}")
@@ -590,6 +592,12 @@ def _session(conn, log, pu, h, S):
         if b:
             send(3, b, f"op3 you heal: health {h.health}")
 
+    def clock(others=False):
+        """a time for what is told about this player: in their own game or in those of the others"""
+        player_clock[0] += not others
+        return h.double.ms + 1 if others else player_clock[0]
+
+    h.clock = clock
     h.lives = lambda: alive and not death[0]
     h.yaw = lambda: pu.look
     h.wound = damage
@@ -630,6 +638,7 @@ def _session(conn, log, pu, h, S):
             enqueue(t + AMMO + 0.2, lambda: give_weapon(e, player_weapon[0] or u, 0))
 
     ef.recharge, ef.jump, ef.sidearm = recharge, jump, sidearm
+    passive = passives.Own(ef.paint, send, scripts.new_name)
     index = lambda u: 0 if u == b"\0\0" else AGENT if u == skills.SELF else ef.paint.put(u)[0]
 
     def throws(m):
@@ -765,7 +774,7 @@ def _session(conn, log, pu, h, S):
         ability_id = fac or before.get("ability") != e.get("ability")
         if fac:
             memory("faction", e["faction"], min(e.get("ability", 0), 1))
-            player_faction[0] = e["faction"]
+            player_faction[0] = h.faction = e["faction"]
         given[0] = json.loads(json.dumps(e))
         weapon = lambda u, slot_index: give_weapon(e, u, slot_index)
 
@@ -774,6 +783,7 @@ def _session(conn, log, pu, h, S):
             g = carry_to(equipment.abilities, e)()
             pending.clear()
             charge.delivered(bool(fac))
+            passive.wear(h.faction, AGENT)
             if g:
                 grenade = [g, 0]
                 send(17, ammo_of(g, 1), "op17 grenade ready")
@@ -1011,12 +1021,18 @@ def _session(conn, log, pu, h, S):
             if time.time() > noise[0] and room.read_shot(m) and h.pos():
                 noise[0] = time.time() + 0.5
                 rv.heard(h.team, h.pos())
+                con = weapon_of_shot(m)
+                passives.silenced(con, carries(con)) or S.minimap.shot(h.u)
             for u, zone in impacts(m, shots, rv.targets(h.team) | ef.targets(S.ap, h.team), lambda u, a, b: ef.crossed(u, S.ap, a, b)):
-                head_bytes = HEAD in zone
+                head_bytes = HEAD in zone and not rv.passives.helmet(u)
                 con = weapon_of_shot(m)
                 q = reader() if reader else None
                 p = next((b.pos for b in rv.L if b.u == u), None) or next((b.pos() for b in S.H if b.u == u), None)
-                blow(u, attachments.damage(con, carries(con), math.dist(p, q) if p and q else 0, head_bytes), "head" if head_bytes else "body", con)
+                d = math.dist(p, q) if p and q else 0
+                if h.faction == passives.CLEANERS:
+                    d /= passives.SHORTER
+                blow(u, attachments.damage(con, carries(con), d, head_bytes), "head" if head_bytes else "body", con)
+                rv.passives.lights(h, u, con)
             t = menus.faction(m)
             if t:
                 log(f"[GAME] menu: {t}")
@@ -1052,12 +1068,13 @@ def _session(conn, log, pu, h, S):
                 send(17, toughness(), "op17 sprint stamina 200")
                 h.health = HEALTH
                 player_weapon[:] = [None, 0, None, []]
-                player_faction[0] = faction()
+                player_faction[0] = h.faction = faction()
                 put_extra(REINFORCE if player_faction[0] == REINFORCED else 0)
                 S.appears(h, spot, spot[4] if len(spot) > 4 else 0, attachments.selection())
                 scoreboard.stage(h.u, ALIVE)
                 if not ready:
                     show_own()
+                    passive.wear(h.faction, AGENT)
                     send(513, varint(AGENT) + varint(ef.paint.put(EMOJIS)[0]), "op513 emojis for the death screen")
                     i = uid_table()
                     send(26, op26([SIDE]), "op26 side")
@@ -1089,7 +1106,8 @@ def _session(conn, log, pu, h, S):
             if shot:
                 ef.grenade_path(begun and begun[2])
                 ef.launch(*shot)
-                grenade[1] = time.time() + GRENADE_COOLDOWN
+                again = GRENADE_COOLDOWN or h.faction == passives.DEDSEC and passives.PRINTS
+                grenade[1] = again and time.time() + again
                 send(17, ammo_of(grenade[0], 0), "op17 grenade spent")
                 col = None
             if col and col[0] == M79:

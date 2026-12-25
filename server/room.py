@@ -17,7 +17,7 @@ import traceback
 import types
 
 import paths
-from server import admin, attachments, equipment, modes, sight, tables, weapons
+from server import admin, attachments, equipment, modes, passives, sight, tables, weapons
 from server.bot_moves import EVERY
 from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op27, op32, op153, shot, zz
 from server.effects import HOLD, SHEET, Effects
@@ -379,6 +379,7 @@ class Room:
         )
         self.rv.room = True
         self.rv.fresh = self.fresh
+        self.minimap = self.rv.minimap = passives.Minimap(self.rv, lambda h, op, b: h.send_out(op, b))
         nobody = types.SimpleNamespace(
             pos=lambda: None, yaw=lambda: 0, lives=lambda: False, healing=lambda n: None, extra=lambda n: None, team=1, u="", attacker=None
         )
@@ -410,6 +411,8 @@ class Room:
             self.n += c
             self.extra.append((c, b[p:]))
             self.note_count()
+        elif op == 79:
+            self.minimap.gone(rd_varint(f(None), 1)[0])
         for h in self.J:
             if not h.inside or h is less and op != 26:
                 continue

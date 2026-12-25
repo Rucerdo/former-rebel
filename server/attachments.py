@@ -24,8 +24,9 @@ def _attachments():
     for u, d in tables.load("attachments").items():
         effects = [(tables.text(t) or e, how, v) for e, how, v, t in d["effects"]]
         A[u] = dict(id=d["id"], title=d["title"], tags=d["tags"], effects=effects, kind=next((t for t in d["tags"] if t.startswith("UI_")), None))
+        A[u]["quiet"] = any("Suppressed" in e[0] for e in d["effects"])
     for u, d in cosmetics.SKINS.items():  # skins, as an attachment that changes nothing
-        A[u] = dict(id=d["id"], title=d["title"], tags=[cosmetics.TAG], effects=[], kind=cosmetics.KIND)
+        A[u] = dict(id=d["id"], title=d["title"], tags=[cosmetics.TAG], effects=[], kind=cosmetics.KIND, quiet=False)
     return A
 
 

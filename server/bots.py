@@ -20,6 +20,7 @@ from server.announcer import ASSIST, CAPTURED, CHARGES, DEFENDS, DEFENSIVE, KILL
 from server.bot_aim import CHEST, TURNS, Aim
 from server.bot_moves import Moves, apart, towards
 from server.capture import NOBODY, inside
+from server.passives import Passives, silenced
 from server.scoreboard import DEAD, bot_account
 
 FAC = tables.load("factions")
@@ -266,10 +267,12 @@ class Human:
             False,
         )  # their kills in a row; next notice for defending; what the last hit was made with, whether it was in the head, the ability, and whether it was a blow
         self.attacker = None
-        self.hit_by = None  # until it is told to their game: (who, weapon, from where)
+        self.hit_by = None  # until it is told to their game: (who, weapon, from where, whether it is a burn)
         self.touched = {}  # where whoever just hit them is; who hit them and when
         self.announcer = self.medals = self.ultra = None
         self.hidden = lambda bot: False
+        self.faction = None
+        self.clock = lambda others=False: 1  # one that their game, or those of the others, has not seen yet
         self.health = 100
 
 
@@ -693,10 +696,12 @@ class Bot:
         point = (me[0] + math.cos(facing) * x, max(me[1], me[1] + CHEST + y), me[2] - math.sin(facing) * x)
         if harm:
             give(harm, self)
+            self.g.passives.lights(self, password, self.weapon)
         return point
 
     def fire(self, t, d, error):
-        r = self.aim.fire(t, d, error)
+        r = self.aim.fire(t, d, error, self.g.passives.helmet(self.aim_at[0]))
+        self.g.minimap and not silenced(self.weapon, self.attachments) and self.g.minimap.shot(self.u)
         if self.aim.left == self.aim.clip:
             self.shows_reload(0)
         return r
@@ -874,10 +879,12 @@ class Bots:
             threading.Thread(target=self.compute, daemon=True).start()
         self.send, self.uid_table, self.pvp = send, uid_table, pvp
         self.kind = {1: rival_factor, 0: ally_factor}
+        self.minimap = None  # the room puts it
         self.L = [Bot(self, 1, rival_factor, i) for i in range(rivals)] + [Bot(self, 0, ally_factor, i) for i in range(allies)]
         self.waiting = []
         self.answers = []  # emojis of those who have died: (when, who, which)
         self.t = 0
+        self.passives = Passives(self)
         self.place(zones, nav)
 
     def place(self, zones, nav):
@@ -988,10 +995,21 @@ class Bots:
                 o.append((x.u, x.pos, lambda d, q, x=x: x.blow(d, q.pos, q.u) and self.falls(x, q)))
         return o
 
-    def hits(self, q, h, d):
+    def burnt(self, who, u, d, weapon):
+        """u is burning since a bullet of who"""
+        if not isinstance(who, Bot):
+            self.yours(u, d, weapon, who=who, burn=True)
+            return
+        x = self.passives.person(u)
+        if isinstance(x, Bot):
+            x.blow(d, None, who.u) and self.falls(x, who)
+        else:
+            self.hits(who, x, d, True)
+
+    def hits(self, q, h, d, burn=False):
         """bot q hits player h, itself or with a device of its own"""
         h.attacker = q.pos
-        h.hit_by = q.u, q.con or q.weapon, q.fires_from or q.pos
+        h.hit_by = q.u, q.con or q.weapon, q.fires_from or q.pos, burn
         if h.wound(d):
             self.note_down(q.u, h.u)
 
@@ -1056,6 +1074,7 @@ class Bots:
                 where,
                 k.is_mine[2] if k else None,
                 bool(k) and k.is_mine[3],
+                {x.u: x.ms + 1} if x else v and {None: v.clock(True), dies: v.clock()},
             )
             F.add_up(killer, kills=1, points=p)
             F.add_up(dies, deaths=1)
@@ -1114,7 +1133,7 @@ class Bots:
         if self.scoreboard:
             self.scoreboard.add_up(u, points=POINTS[what] * times)
 
-    def yours(self, u, d, weapon=None, head=False, ability_id=None, who=None, melee=False):
+    def yours(self, u, d, weapon=None, head=False, ability_id=None, who=None, melee=False, burn=False):
         """a player (who; the first one if not said) has hit agent u. None = it is neither a bot nor another player"""
         k = who or self.H[0]
         k.is_mine = (weapon or weapons.M4, head, ability_id, melee)
@@ -1126,13 +1145,13 @@ class Bots:
         if a.team == k.team:
             return True  # no friendly fire
         if x:
-            if x.blow(d, k.pos(), k.u):
+            if x.blow(d, None if burn else k.pos(), k.u):
                 self.note_down(k.u, x.u, x)
                 if self.pvp:
                     self.pvp.falls(x.team)
         elif v.lives():
             v.attacker = k.pos()
-            v.hit_by = k.u, weapon or weapons.M4, k.pos()
+            v.hit_by = k.u, weapon or weapons.M4, k.pos(), burn
             v.touched[k.u] = time.time()
             if v.wound(d):
                 self.note_down(k.u, v.u)
@@ -1150,6 +1169,8 @@ class Bots:
             self.waiting.pop(0).create()
         for b in self.L:
             b.turn()
+        self.passives.turn()
+        self.minimap and self.minimap.turn()
         while self.answers and self.answers[0][0] <= time.time():
             _, u, emoji = self.answers.pop(0)
             self.scoreboard.reacts(u, emoji)

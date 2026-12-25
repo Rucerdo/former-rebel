@@ -40,6 +40,7 @@ def mount(*pos, ally=None):
     )
     for b, p in zip(g.L, (*pos, ally)):
         b.create(p, 0)
+        b.who = 8  # none with a passive that changes what hits them
     J = types.SimpleNamespace(
         pos=lambda: (0, 0, 0),
         yaw=lambda: 0.0,

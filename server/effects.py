@@ -7,7 +7,7 @@ import random
 import struct
 import time
 
-from server import devices, scripts, skills
+from server import devices, passives, scripts, skills
 from server.bots import SELF
 from server.scoreboard import stop, varint
 from server.scripts import DUST, EXPLOSION, MARK, WEAPON
@@ -409,7 +409,7 @@ class Effects:
             ((lambda x: 9 - 2 * max(0, min(1, (x - 25) / 25))), 0.2) if c.what == "turret" else ((lambda x: 4 if x < 7 else 3 if x < 20 else 2), 0.109)
         )
         eye = [c.pos[0], c.pos[1] + (0.8 if c.what == "turret" else 0), c.pos[2]]
-        b = None if t < getattr(c, "jammed", 0) else next(iter(self.enemies(c.pos, 30, True, c.by)), None)
+        b = None if t < getattr(c, "jammed", 0) else next(iter(self.shown_to(c.what, self.enemies(c.pos, 30, True, c.by))), None)
         c.aim.follows(b and b.u, t)
         at, ready = None, False
         if b:
@@ -670,7 +670,7 @@ class Effects:
                 x[2] and self.paint.stops(x[2])
             elif x[3] and t >= x[3]:
                 x[3] = None
-                if self.run:
+                if self.run and skills.STATUS[name][1]:
                     x[2] = self.run(skills.STATUS[name][1], None, "uid", "#" + x[1])
 
     def lock(self, seconds, name):
@@ -1072,6 +1072,11 @@ class Effects:
         L = [b for b in T if math.dist(b.pos, p) < r and (not sees or not n or n.reaches(p, b.pos))]
         return sorted(L, key=lambda b: math.dist(b.pos, p))
 
+    def shown_to(self, what, L):
+        """those of them that a device of that kind sees"""
+        who = lambda b: (b.bot or b.person) if isinstance(b, Prey) else b
+        return [b for b in L if what not in passives.ELECTRONIC or passives.faction(who(b)) != passives.WOLVES]
+
     def blow(self, b, d, what, by=None, fires_from=None):
         """fires_from = the device, when it fires"""
         if by:
@@ -1252,7 +1257,7 @@ class Effects:
                     self.burst(under, c.what, c.by)
                     self.paint(EXPLOSION, c.pos)
             elif c.what == "landmine":
-                E = self.enemies(c.pos, 15, by=c.by) if t > c.t + 1.25 else []
+                E = self.shown_to(c.what, self.enemies(c.pos, 15, by=c.by)) if t > c.t + 1.25 else []
                 if E and not c.__dict__.get("chasing"):  # it warns, and goes up before going after them
                     c.chasing, c.top = t, c.pos[1] + 1.5
                     self.run and self.values(c, (devices.CHASES, True))
@@ -1274,7 +1279,7 @@ class Effects:
                 self.goes_with(c, t, dt)
                 if every(0.5):
                     self.jam(c.pos, 10, 10, c.by, 10000)
-                    for b in self.enemies(c.pos, 10, by=c.by):
+                    for b in self.shown_to(c.what, self.enemies(c.pos, 10, by=c.by)):
                         if t >= self.shaken.get(b.u, 0):  # a bot has no screen to go dark: it hesitates instead
                             self.shaken[b.u] = t + 5
                             self.stun(b, 1.5)
@@ -1302,13 +1307,13 @@ class Effects:
             elif c.what == "intel" and c.by:  # the team of the bot knows where the others are
                 if every(4):
                     self.pulse(c)
-                    for b in self.enemies(c.by.pos, 20, by=c.by)[:3]:
+                    for b in self.shown_to(c.what, self.enemies(c.by.pos, 20, by=c.by))[:3]:
                         for x in self.rv.L:
                             if x.team == c.by.team and x.alive() and not x.seen and math.dist(x.pos, b.pos) < 40:
                                 x.hunt = (list(b.pos), time.time() + 6)
             elif c.what in ("intel", "eagle") and every(4 if c.what == "intel" else 3):  # diamond over the rivals, also behind walls
                 self.pulse(c)
-                for b in self.enemies(self.me.pos() or c.pos, 20 if c.what == "intel" else 45):
+                for b in self.shown_to(c.what, self.enemies(self.me.pos() or c.pos, 20 if c.what == "intel" else 45)):
                     self.paint(MARK, b.pos, b.i)
             elif c.what in ("aegis", "wire"):
                 if c.what == "wire" and every(0.5):

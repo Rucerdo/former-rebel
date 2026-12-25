@@ -102,7 +102,7 @@ assert f3(29, 0, 0) in m and rd_varint(m, 4)[0] >> 1 == a.k and zz(70) + b"\1\x7
 
 # hit by somebody: their game is told from where, and right after it the health
 x = len(a.M)
-B.wound(1), setattr(A, "hit_by", (B.u, "F34855CA591AED8000012FFFE0DAEE06", (7, 0, 9))), A.wound(5)
+B.wound(1), setattr(A, "hit_by", (B.u, "F34855CA591AED8000012FFFE0DAEE06", (7, 0, 9), False)), A.wound(5)
 time.sleep(0.1)
 L = [(o, m) for o, m in a.M[x:] if o in (3, 22) and m[0] in (G.AGENT, B.i & 127 | 128 * (B.i > 127))]
 assert [o for o, _ in L if o == 22] == [22] and f3(7, 1.2, 9) in next(m for o, m in L if o == 22) and L[-1][0] == 3 and A.hit_by is None, L
