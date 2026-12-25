@@ -77,7 +77,7 @@ run_for(5)
 assert A["capture"] == 0 and 0.4 < A["prog"] < 0.6 and B["prog"] == 0, (A, B)
 me[0] = (1700, 0, 0)
 run_for(6)
-assert 0.4 < A["prog"] < 0.6  # kept on leaving
+assert 0.4 < A["prog"] < 0.6 and (A["capture"], A["holder"]) == (12, 0)  # kept on leaving
 me[0] = (a[0], a[1] + 8, a[2])
 run_for(3)
 assert 0.4 < A["prog"] < 0.6  # does not count on another floor
@@ -87,30 +87,70 @@ assert A["owner"] == 0 and p.points == [0, 0]
 me[0] = None
 run_for(6)
 assert p.points[0] == 6, p.points
+# the rivals clear it in 5 s, it gives nothing while neutral, and they take it in 5 more
+others = {0: [], 1: [a]}
+c.people = others.get
+run_for(4)
+assert A["owner"] == 0 and (A["capture"], A["holder"]) == (1, 0) and 0.1 < A["prog"] < 0.3, A
+me[0] = a
+run_for(4)
+assert A["contest"] and A["owner"] == 0 and A["capture"] == 12 and 0.1 < A["prog"] < 0.3, A
+me[0] = None
+run_for(1.5)
+assert A["owner"] == 12
+q = list(p.points)
+run_for(3)
+assert A["owner"] == 12 and p.points == q
+run_for(2.5)
+assert A["owner"] == 1
+# three of them go half as fast again; more than six do not count
+assert [c.pace(k) for k in (1, 2, 3, 6, 9)] == [1, 1.25, 1.5, 2.25, 2.25]
+others[1], others[0] = [], [a] * 5
+run_for(2.75)
+assert A["owner"] == 12  # 5 / 2
+run_for(3)
+assert A["owner"] == 0
+others[0] = []
 c.new_one((1, 2, 3))
 assert fetch() == [[1, 2, 3]] and len(c.Z) == 4
-run_for(35)
-assert p.stage == 15 and p.points == [40, 0]  # reaches the limit and ends
+for _ in range(45):
+    if p.stage == 11:
+        run_for(1)
+assert p.stage == 15 and p.points[0] == 40  # reaches the limit and ends
 run_for(27)
-assert p.stage == 11 and A["owner"] == 12 and p.points == [0, 0]  # new match: zones at zero
+assert p.stage == 11 and (A["owner"], A["holder"], A["taken"]) == (12, 12, False) and p.points == [0, 0]  # new match: zones at zero
 c.outside()
 assert fetch() == []
+# Occupy: closed for 10 s, at once for whoever is in, and the clock stops meanwhile
 p, c = new_one("occupy", "zoo")
 (z,) = c.Z
 assert (p.limit, p.lasts) == (250, 300)
-q = z["pos"]
 me[0] = centre(z)
-run_for(10)
-assert z["owner"] == 0 and 8 <= p.points[0] <= 10, p.points
+run_for(9)
+assert z["locked"] and z["owner"] == 12 and p.points == [0, 0] and p.held is None
+run_for(11.5)
+assert not z["locked"] and z["owner"] == 0 and 8 <= p.points[0] <= 10 and 288 < p.held < 291, (p.points, p.held)
+c.people = {0: [], 1: [me[0]]}.get
+q = list(p.points)
+run_for(2)
+assert z["owner"] == 0 and p.points == q and p.held is None  # contested: no points, and time goes on
+c.people = lambda e: []
 me[0] = None
 run_for(1)
-assert z["owner"] == 12
-run_for(51)
-(z,) = c.Z
-assert z["pos"] != q
-me[0] = centre(z)
+assert z["owner"] == 12 and p.held is None
+run_for(36)
+assert len(c.Z) == 1
+run_for(4)
+assert c.Z[0] is z and c.Z[1]["locked"] and c.Z[1]["pos"] != z["pos"]  # the next one already shows
+run_for(9)
+(y,) = c.Z
+assert y["pos"] != z["pos"] and not y["locked"]
+me[0] = centre(y)
 run_for(5)
-assert z["owner"] == 0
+assert y["owner"] == 0
+me[0] = None
+run_for(500)
+assert p.points == [0, 0] or p.stage != 11 or len(c.Z) in (1, 2)
 e = Emulator()
 e.uids += [bytes([k & 255, k >> 8] + [7] * 14) for k in range(1, 900)]
 D = {(a, b): x for a, b, x in o if a != 26}
@@ -121,8 +161,14 @@ L = [(a, b, x) for a, b, x in o if a == 43]
 m = e.parse(43, L[0][1])[0]
 assert e.read(m + 0x44C, 1) == b"\0"  # never postponed
 # the teams the edge reads from a zone, once the game's own code has copied the message into it: 12 = nobody
-for owner, taking, teams in ((12, 12, (12, 12, 12)), (12, 0, (0, 0, 12)), (12, 1, (1, 1, 12)), (1, 0, (1, 0, 1)), (0, 12, (0, 12, 0))):
-    m = e.parse(43, op43(3, (1, 2, 3), owner, taking, 0.25))[0]
+for owner, taking, holder, teams in (
+    (12, 12, 12, (12, 12, 12)),
+    (12, 0, 0, (0, 0, 12)),
+    (12, 12, 1, (1, 12, 12)),
+    (1, 0, 1, (1, 0, 1)),
+    (0, 12, 12, (0, 12, 0)),
+):
+    m = e.parse(43, op43(3, (1, 2, 3), owner, taking, 0.25, holder=holder))[0]
     zone, team = e.allocate(0x200), e.allocate(16)
     e.write(zone, bytes(0x200))
     e.write_u64(zone, e.base + 0x47140F0)

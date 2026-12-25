@@ -60,16 +60,19 @@ me[0] = en("A")
 run_for(30)
 assert 0.4 < Z["A"]["prog"] < 0.6
 me[0] = None
+run_for(50)
+assert 0.4 < Z["A"]["prog"] < 0.6  # what was done stays
 run_for(20)
-assert Z["A"]["prog"] > 0.4  # kept for 30 s
-run_for(12)
-assert Z["A"]["prog"] == 0
 q = p.until
 me[0] = en("A")
-run_for(61)
+run_for(31)
 assert Z["A"]["owner"] == 0 and p.points == [1, 0] and p.until == q + 90 and Z["C"]["locked"]
-me[0] = en("B")
-run_for(61)
+me[0] = None
+c.people = {0: [en("B")] * 3, 1: []}.get
+run_for(19)
+assert Z["B"]["owner"] == 1
+run_for(2)
+c.people = lambda e: []  # three take it in 20 s
 assert c.phase == 1 and not Z["C"]["locked"] and Z["D"]["locked"] and Z["E"]["locked"]
 for k in ("C", "D", "E"):
     me[0] = en(k)

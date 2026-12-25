@@ -1,5 +1,14 @@
 # Changes
 
+## Not released yet
+
+Playing:
+
+- Zones follow the rules of the game. A zone of the rivals has to be cleared before it can be taken, and gives nobody points meanwhile. It is quicker with more teammates inside, and quicker still once somebody has held it. What was done stays when you leave.
+- Occupy: the zone opens 10 seconds after the start and is yours at once if you are alone in it. The next one shows, closed, 10 seconds before its turn, and the clock stops while somebody holds the zone.
+- Zone Control: three teammates take a zone three times as fast, and leaving it no longer loses what was done.
+- You come back sooner after dying in Domination and Occupy.
+
 ## 0.1.1
 
 **After updating, press Install again.** It takes a few minutes. To play together, everybody needs this version: it does not understand 0.1.0.

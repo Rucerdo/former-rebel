@@ -126,8 +126,8 @@ def status(d):
     with S.k:
         P = S.pvp
         r.update(mode=S.mode, arena=S.arena, stage=P.stage, points=list(P.points), limit=P.limit, failures=S.failures)
-        if P.stage is not None and P.until < 1e18:
-            r["remains"] = max(0, int(P.until - time.time()))
+        if P.stage is not None and (P.held is not None or P.until < 1e18):
+            r["remains"] = max(0, int(P.until - time.time() if P.held is None else P.held))
         for h in S.J:
             f = S.scoreboard.J.get(h.u, {})
             r["players"].append(

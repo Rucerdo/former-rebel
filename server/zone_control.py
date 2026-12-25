@@ -1,6 +1,7 @@
 """Zone control with the five zones A-E and the original spawn points of the map (data/maps.json).
 The player attacks: each pair of zones is taken to open the next and the spawn moves forward. What was taken is not lost.
-From the game: 60 s per zone for a single player, 3 min match. FR_CAPTURE changes the 60 s. FR_EXTRA = seconds each zone adds (90; the real value is not known).
+From the game: 60 s per zone for a single player, 30 for two, 20 for three or more, and what is left halfway stays; 3 min match, 90 s more for each zone.
+FR_CAPTURE changes the 60 s; FR_EXTRA, the 90.
 """
 
 import os
@@ -16,6 +17,8 @@ class Control(Capture):
     TAKES = 60
     KIND = CONTROL
     ROLES = (1, 2)
+    EACH_ONE, MOST = 1, 3
+    RESPAWN = 5
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
@@ -37,29 +40,26 @@ class Control(Capture):
     def restart(self):
         self.phase = 0
         for z in self.Z:
-            z.update(owner=RIVAL, capture=NOBODY, prog=0.0, locked=z["phase"] > 0)
+            z.update(self.fresh() | dict(owner=RIVAL, locked=z["phase"] > 0))
             self.send_to(z)
 
-    def zone(self, z, inside, dt):
-        if z["locked"] or z["owner"] == self.own_team:
+    def zone(self, z, team, n, dt):
+        if z["locked"] or z["owner"] != RIVAL:
             return
-        if not inside:
-            z["outside"] = z.get("outside", 0) + dt
-            if z["prog"] and z["outside"] >= 30:
-                z.update(prog=0.0, capture=NOBODY)  # 30 s with nobody inside: the progress is lost (wiki)
+        if not n or team == RIVAL:
+            z["capture"] = NOBODY
             return
-        z["outside"] = 0
-        z["capture"] = self.own_team
-        z["prog"] += dt / self.take
+        z["capture"] = z["holder"] = team
+        z["prog"] += dt * self.pace(n) / self.take
         if z["prog"] < 1:
             return
-        z.update(owner=self.own_team, capture=NOBODY, prog=0.0)
+        z.update(owner=team, capture=NOBODY, holder=NOBODY, prog=0.0)
         self.send_to(z)
-        self.pvp.point(self.own_team)
+        self.pvp.point(team)
         if self.pvp.stage != IN_GAME:
             return
         self.pvp.extend(self.extra)
-        if all(y["owner"] == self.pvp.mine for y in self.Z if y["phase"] == self.phase):
+        if all(y["owner"] != RIVAL for y in self.Z if y["phase"] == self.phase):
             self.phase += 1
             for y in self.Z:
                 if y["phase"] == self.phase:

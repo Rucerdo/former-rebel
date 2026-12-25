@@ -112,7 +112,7 @@ for k, m in MP.items():
     assert len(D) == d
     u = r.u
     assert g.yours("nobody", 9) is None and g.yours(u, 60) and P.b == [0, 0] and g.yours(u, 60) and P.b == [1, 0] and not g.targets()
-    run(g, 4.2)
+    run(g, 2.7)
     assert r.placed and not r.alive()
     run(g, 0.5)
     assert not r.placed

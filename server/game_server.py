@@ -175,7 +175,7 @@ def ultra_script():
 
 
 HEAD = varint(0x2FC88BF3E) + varint(0x84B8EF74504F4CAB)  # area of the body that comes with the impact (torso = ...0312743AFF)
-RESPAWNS = float(os.environ.get("FR_RESPAWN", "5"))  # least seconds dead; afterwards F brings you back (0 = only with F)
+RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
 TERM = float(os.environ.get("FR_TERM", "60"))  # if F is not pressed, back on their own after this many seconds (leaves time to choose in the menus)
 AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapon and setting its ammo
 REGENERATES = float(os.environ.get("FR_REGENERATE", "5"))  # seconds without damage before healing starts (0 = never)
@@ -475,6 +475,8 @@ def _session(conn, log, pu, h, S):
         player_clock[0] += 1
         return heal(player_order[0], v, player_clock[0])
 
+    least = lambda: float(RESPAWNS) if RESPAWNS else S.zones.RESPAWN
+    kit = [0]  # time at which the equipment restocked while dead is complete
     death = [0]  # time at which the player returns (0 = not dead)
     fallen = [0]
     menus = equipment.Choice()
@@ -512,7 +514,7 @@ def _session(conn, log, pu, h, S):
 
     def falls():  # the player has just died
         fallen[0] = time.time()
-        death[0] = fallen[0] + (RESPAWNS + TERM if RESPAWNS else 1e9)
+        death[0] = fallen[0] + (least() + TERM if least() else 1e9)
         h.health = 0
         pvp.falls(h.team)
         scoreboard.stage(h.u, DEAD)
@@ -667,6 +669,7 @@ def _session(conn, log, pu, h, S):
         if fac and equipment.clothes(e):
             waiting.append((t + 0.05, carry_to(lambda k: k.place(equipment.clothes(e), 0, 0, 2))))
         waiting.sort(key=lambda x: x[0])
+        kit[0] = waiting[-1][0] + 0.1
         log(f"[GAME] equipment: {e}" + (" with faction" if fac else " with abilities" if ability_id else ""))
 
     def back():
@@ -760,7 +763,7 @@ def _session(conn, log, pu, h, S):
             if r:
                 send(26, r[0], "op26 cooldown")
                 send(153, r[1], "op153 recharge ability")
-        if death[0] and time.time() >= death[0]:
+        if death[0] and time.time() >= max(death[0], kit[0]):
             back()  # to its spawn; the op3 of receive() gives the health once its orders carry the new position
         own = tables.abilities().get(str(player_faction[0]))
         charge.turn(h.lives() and pvp.stage == IN_GAME, S.zones.Z, h.pos(), h.team, bool(own) and hand[0] == own["ultra"]["object"])
@@ -956,13 +959,13 @@ def _session(conn, log, pu, h, S):
         elif started and m[:2] == b"\x9b\1":  # op155: the dead player asks to respawn (F)
             if alive and not death[0]:
                 pvp.falls(h.team)
-            if death[0] and time.time() < fallen[0] + RESPAWNS:
-                death[0] = fallen[0] + RESPAWNS  # not yet: as soon as possible
+            if death[0] and time.time() < max(fallen[0] + least(), kit[0]):
+                death[0] = fallen[0] + least()  # not yet: as soon as possible
             else:
                 back()
         elif started and m[:2] == b"\xbe\1":  # op190: loadout picked in the menu of the game
             q = loadouts.read_request(m)
-            if death[0] and RESPAWNS:
+            if death[0] and least():
                 death[0] = max(death[0], time.time() + 3 * TERM)  # in the menu: do not respawn halfway
             if q and q["kind"] in (loadouts.PUTS, loadouts.REMOVES):  # editing an own loadout: the menu waits for the confirmation
                 R = loadouts.edit(q)

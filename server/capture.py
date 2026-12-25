@@ -1,5 +1,7 @@
 """Capture zones (op43): going in fills the progress, changes the owner and gives points.
-The original ones of the map bring outline and height (modes.py); the ones placed by hand, in state/zones.json: [[x, y, z], ...], are a cylinder. Settings: FR_CAPTURE seconds to take one for a single player (10), FR_POINT seconds per point and zone (1); real values of Domination.
+The original ones of the map bring outline and height (modes.py); the ones placed by hand, in state/zones.json: [[x, y, z], ...], are a cylinder. Settings: FR_CAPTURE seconds to take one for a single player (10), FR_POINT seconds per point and zone (1).
+Rules of the game (pvpcapturepoints.juice): a zone of Domination is taken in 10 s the first time; later, 5 s to clear it, which leaves it neutral and
+without points, and 5 s to take it. Each soldier beyond the first adds a quarter, up to six. What is left halfway stays as it is.
 """
 
 import hashlib
@@ -23,9 +25,10 @@ NORMAL, CONTROL = 18, 19  # list of the op43. 18: neutral white with CAPTURE (Do
 BIT = {NORMAL: 23, CONTROL: 24}
 
 
-def op43(i, pos, owner, capture, progress, visible=True, locked=False, letter=1, kind=NORMAL):
+def op43(i, pos, owner, capture, progress, visible=True, locked=False, letter=1, kind=NORMAL, holder=None):
     """i = position in the op26 table of the first of its two identifiers. letter: 1 A, 2 B, 3 C, 4 star, 0 empty.
-    The last value is the team the progress belongs to: a neutral zone being taken without it hides its edge"""
+    holder = the team the progress belongs to (the one that captures, if not said): a neutral zone being taken without it hides its edge"""
+    holder = capture if holder is None else holder
     return (
         b"\3"
         + varint(1 << BIT[kind])
@@ -39,7 +42,7 @@ def op43(i, pos, owner, capture, progress, visible=True, locked=False, letter=1,
         + b"\0"
         + struct.pack("<f", progress)
         + zz(letter)
-        + (varint(0) + zz(NOBODY) + zz(NOBODY) + zz(0) + zz(0) if kind == CONTROL else zz(NOBODY) + zz(capture))
+        + (varint(0) + zz(NOBODY) + zz(NOBODY) + zz(0) + zz(0) if kind == CONTROL else zz(NOBODY) + zz(holder))
     )
 
 
@@ -149,6 +152,9 @@ class Capture:
 
     KIND = NORMAL
     TAKES = 10
+    LATER = 2  # times faster once it has been taken for the first time
+    EACH_ONE, MOST = 0.25, 6  # what each soldier beyond the first adds, and how many count
+    RESPAWN = 1.8  # least seconds dead
     arena = None  # sheet of the map in maps.json, and its points to return to the match in this mode (modes.py sets both)
     returns = ()
     phase = 0
@@ -162,12 +168,15 @@ class Capture:
         self.edges = {}  # position in the table of the pieces of the edge of each zone, once named
         self.t = watch()
         self.before = None
-        self.own_team = pvp.mine if pvp else 0
         self.people = lambda e: []
         self.on_taking = lambda team, inside: None  # team inside the zone being judged; positions of the bots of team e (bots.py)
 
     def place(self, pos, **more):
-        z = dict(i=self.uid_table(), pos=tuple(pos), owner=NOBODY, capture=NOBODY, prog=0.0, points=0.0, seen=None, locked=False, letter=1) | more
+        z = (
+            dict(i=self.uid_table(), pos=tuple(pos), owner=NOBODY, capture=NOBODY, prog=0.0, points=0.0, seen=None, locked=False, letter=1, visible=True)
+            | self.fresh()
+            | more
+        )
         self.send(26, op26(uids(self.KIND, z["letter"], pos, z.get("uid"))), "op26 zone")
         self.Z.append(z)
         self.send_to(z)
@@ -198,11 +207,18 @@ class Capture:
         for k in range(0, n, PER_MESSAGE):
             self.send(401, op401_props(self.edges[z["pos"]] + k, min(PER_MESSAGE, n - k)), "op401 removes the edge of the zone")
 
+    @staticmethod
+    def fresh():
+        """what changes with the match: nobody has it. prog = how much of it holder has"""
+        return dict(owner=NOBODY, capture=NOBODY, holder=NOBODY, prog=0.0, points=0.0, taken=False)
+
     def send_to(self, z):
-        v = (z["owner"], z["capture"], round(z["prog"] * 20) / 20, True, z["locked"], z["letter"])
-        if v != z["seen"]:
-            z["seen"] = v
-            self.send(43, op43(z["i"], z["pos"], *v, self.KIND), f"op43 zone {self.Z.index(z)}: owner {v[0]}, capture {v[1]}, {v[2]:.0%}")
+        safe = z["owner"] != NOBODY and z["prog"] >= 1  # nothing to show around the letter
+        v = (z["owner"], z["capture"], 0.0 if safe else round(z["prog"] * 20) / 20, z["visible"], z["locked"], z["letter"])
+        holder = NOBODY if safe else z["holder"]
+        if (*v, holder) != z["seen"]:
+            z["seen"] = (*v, holder)
+            self.send(43, op43(z["i"], z["pos"], *v, self.KIND, holder), f"op43 zone {self.Z.index(z)}: owner {v[0]}, capture {v[1]}, {v[2]:.0%}")
 
     def starts(self, team):
         """original spawn points of the side in the current phase (0 attacks, 1 defends): x, y, z, heading in degrees"""
@@ -252,11 +268,14 @@ class Capture:
         self.place(pos, hand=True)
         self.store()
 
+    def remove(self, z):
+        self.erase(z)
+        self.send(43, op43(z["i"], z["pos"], NOBODY, NOBODY, 0, False, kind=self.KIND), "op43 remove zone")
+        self.Z = [q for q in self.Z if q is not z]
+
     def take_off(self):
-        for z in self.Z:
-            self.erase(z)
-            self.send(43, op43(z["i"], z["pos"], NOBODY, NOBODY, 0, False, kind=self.KIND), "op43 remove zone")
-        self.Z = []
+        for z in list(self.Z):
+            self.remove(z)
 
     def outside(self):
         self.take_off()
@@ -268,20 +287,35 @@ class Capture:
 
     def restart(self):
         for z in self.Z:
-            z.update(owner=NOBODY, capture=NOBODY, prog=0.0, points=0.0)
+            z.update(self.fresh())
             self.send_to(z)
 
     SCORES = True  # zones with an owner give points all the time
 
-    def zone(self, z, inside, dt):
-        """Progress of a zone. When left, the progress stays (decay 0 in the game)"""
-        if inside and z["owner"] != self.own_team:
-            if z["capture"] not in (self.own_team, NOBODY):
-                z["prog"] = 0.0  # the other team starts from zero
-            z["capture"] = self.own_team
-            z["prog"] += dt / self.take
-            if z["prog"] >= 1:
-                z.update(owner=self.own_team, capture=NOBODY, prog=0.0, points=0.0)
+    def scores(self, z):
+        return True
+
+    def pace(self, n):
+        """how much faster n soldiers go than one"""
+        return 1 + self.EACH_ONE * (min(n, self.MOST) - 1)
+
+    def zone(self, z, team, n, dt):
+        """n soldiers of that team, and nobody else, on the zone; n = 0, nobody at all"""
+        if not n:
+            z["capture"] = NOBODY  # what was done stays
+            return
+        step = dt * self.pace(n) * (self.LATER if z["taken"] else 1) / self.take
+        if z["holder"] not in (team, NOBODY):  # first, what the others have in it
+            z["capture"] = team
+            z["prog"] -= step
+            if z["prog"] <= 0:
+                z.update(owner=NOBODY, holder=NOBODY, prog=0.0, points=0.0)
+            return
+        z["holder"] = team
+        z["prog"] = min(1.0, z["prog"] + step)
+        z["capture"] = NOBODY if z["prog"] >= 1 else team
+        if z["prog"] >= 1 and z["owner"] != team:
+            z.update(owner=team, taken=True, points=0.0)
 
     def turn(self):
         t = self.watch()
@@ -296,22 +330,23 @@ class Capture:
         if e != IN_GAME:
             return
         p = self.where()
-        mine_all = [q for q in (p, *self.people(self.pvp.mine)) if q]
-        R = self.people(1 - self.pvp.mine)
-        for z in self.Z:
-            me = any(inside(z, q) for q in mine_all)
-            el = any(inside(z, q) for q in R)
-            z["contest"] = me and el
-            if not z["contest"]:  # contested (both inside): nobody advances
-                self.own_team = self.pvp.mine if me or not el else 1 - self.pvp.mine
+        mine = self.pvp.mine
+        sides = {mine: [q for q in (p, *self.people(mine)) if q], 1 - mine: self.people(1 - mine)}
+        for z in list(self.Z):
+            n = {team: sum(inside(z, q) for q in L) for team, L in sides.items()}
+            z["contest"] = all(n.values())
+            if z["contest"]:  # nobody advances
+                z["capture"] = NOBODY
+            else:
+                team = max(n, key=n.get)
                 before = z["owner"]
-                self.zone(z, me or el, dt)
+                self.zone(z, team, n[team], dt)
                 if z["owner"] != before and z["owner"] != NOBODY and self.TAKES > 1:
                     self.on_taking(z["owner"], lambda p, z=z: inside(z, p))
             if self.pvp.stage != IN_GAME:
                 return
             self.send_to(z)
-            if self.SCORES and z["owner"] != NOBODY:
+            if self.SCORES and z["owner"] != NOBODY and self.scores(z):
                 z["points"] += dt / self.every
                 if z["points"] >= 1:
                     z["points"] -= 1

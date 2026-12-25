@@ -7,7 +7,7 @@ import random
 
 import paths
 from server import tables
-from server.capture import Capture
+from server.capture import NOBODY, Capture
 from server.match_state import IN_GAME, op487, varint, zz
 from server.zone_control import Control
 
@@ -25,10 +25,12 @@ class Domination(Capture):
 
 
 class Occupy(Capture):
-    """A zone that moves every 60 s; it belongs to whoever is inside and gives 1 point per second (game: 200 % per step, also when losing it)"""
+    """A zone that moves every 60 s; it belongs at once to whoever is inside, alone, and gives 1 point per second. It opens 10 s after the start, and the
+    next one shows, still closed, 10 s before its turn. The clock of the match stops while somebody holds it"""
 
     TAKES = 1
     MOVES = 60
+    CLOSED = 10
 
     def charge(self):
         self.roles()
@@ -36,8 +38,11 @@ class Occupy(Capture):
         if self.arena["phases"]:  # a linear map: it did not have this mode, nor an order
             random.shuffle(self.order)
         self.n = 0
-        self.place(**self.arena["zones"][self.order[0]], letter=4)
         self.changes_at = None  # the clock starts with the match
+        self.shows(0)
+
+    def shows(self, n):
+        self.place(**self.arena["zones"][self.order[n % len(self.order)]], letter=4, locked=True)
 
     def new_one(self, pos):
         pass
@@ -46,12 +51,14 @@ class Occupy(Capture):
         pass
 
     def restart(self):
-        super().restart()
+        self.take_off()
+        self.n = 0
         self.changes_at = None
+        self.shows(0)
 
-    def start_up(self):
-        self.changes_at = self.watch() + self.MOVES
-        self.send(487, op487(self.MOVES), f"op487 the zone changes in {self.MOVES} s")
+    def counts(self, seconds):
+        self.changes_at = self.watch() + seconds
+        self.send(487, op487(seconds), f"op487 the zone changes in {seconds} s")
 
     def repeats(self):
         super().repeats()
@@ -61,16 +68,35 @@ class Occupy(Capture):
     def turn(self):
         if self.Z and self.pvp.stage == IN_GAME:
             if self.changes_at is None:
-                self.start_up()
-            elif self.watch() >= self.changes_at:  # remove one and place another: the game does not move zones
-                self.take_off()
-                self.n = (self.n + 1) % len(self.order)
-                self.place(**self.arena["zones"][self.order[self.n]], letter=4)
-                self.start_up()
+                self.counts(self.CLOSED)
+            remains = self.changes_at - self.watch()
+            now = self.Z[0]
+            if now["locked"]:
+                if remains <= 0:
+                    self.opens(now)
+            elif remains <= 0:
+                self.remove(now)
+                self.n += 1
+                self.opens(self.Z[0])
+            elif remains <= self.CLOSED and len(self.Z) == 1:
+                self.shows(self.n + 1)
         super().turn()
+        if self.Z and self.pvp.stage == IN_GAME:
+            self.pvp.hold(self.Z[0]["owner"] != NOBODY and not self.Z[0].get("contest"))
 
-    def zone(self, z, inside, dt):
-        z["owner"] = self.own_team if inside else 12
+    def opens(self, z):
+        z["locked"] = False
+        self.send_to(z)
+        self.counts(self.MOVES)
+
+    def zone(self, z, team, n, dt):
+        if not z["locked"]:
+            owner = team if n else NOBODY
+            if owner != z["owner"]:
+                z.update(self.fresh() | dict(owner=owner, holder=owner, prog=float(n > 0)))
+
+    def scores(self, z):
+        return not z.get("contest")
 
 
 # name: (text, UID of the mode, class, limit, minutes)

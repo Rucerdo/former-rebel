@@ -90,12 +90,14 @@ class Match:
         self.warmup = float(os.environ.get("FR_PREPARES", "20") if warmup is None else warmup)  # seconds with the doors close (Zone Control: 20)
         self.stage = None
         self.until = 0
+        self.held = None  # seconds left while the clock is stopped
         self.points = [0, 0]
         self.goes_on = None  # goes_on() -> True if it has already started something else (map rotation)
         self.order = None  # order() -> [[players of team 0, the best first], [team 1]] for the final summary
 
     def place(self, stage, lasts):
         self.stage = stage
+        self.held = None
         self.until = self.watch() + lasts
         self.send(272, op272(stage, lasts), f"op272 state {stage}, {lasts:g} s")
 
@@ -117,14 +119,14 @@ class Match:
 
     def repeats(self):
         """the whole state, for whoever arrives halfway through the match"""
-        q = max(0, self.until - self.watch())
+        q = max(0, self.until - self.watch()) if self.held is None else self.held
         self.send(278, op278([]), None)
         self.send(277, zz(self.limit), None)
         self.send(33, op33(self.points), None)
         self.send(282, b"\1", None)
         self.send(273, op273(q), None)
         self.send(272, op272(self.stage, q, pause=True), None)
-        self.send(272, op272(self.stage, q), f"op272 repeats the state {self.stage}, left {q:.0f} s")
+        self.send(272, op272(self.stage, q, pause=self.held is not None), f"op272 repeats the state {self.stage}, left {q:.0f} s")
 
     def point(self, team):
         if self.stage != IN_GAME:
@@ -139,6 +141,17 @@ class Match:
         self.until += seconds
         q = max(0, self.until - self.watch())
         self.send(272, op272(IN_GAME, max(self.lasts, q), q), f"op272 left {q:.0f} s")
+
+    def hold(self, on):
+        """stops the clock of the match under way, or lets it go on"""
+        if self.stage != IN_GAME or on == (self.held is not None):
+            return
+        if on:
+            self.held, self.until = max(0, self.until - self.watch()), float("inf")
+        q = self.held
+        if not on:
+            self.held, self.until = None, self.watch() + q
+        self.send(272, op272(IN_GAME, self.lasts, q, on), f"op272 clock {'stopped' if on else 'goes on'}, left {q:.0f} s")
 
     def kill(self):
         self.kills and self.point(self.mine)  # the player kills an enemy

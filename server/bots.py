@@ -48,7 +48,7 @@ REACH = float(os.environ.get("FR_RIVAL_RANGE", "25"))  # metres at which they se
 FIRE_RATE = float(os.environ.get("FR_RIVAL_FIRE_RATE", (0.8, 0.6, 0.4)[LEVEL - 1]))  # seconds between shots
 AIM = float(os.environ.get("FR_RIVAL_AIM", (0.2, 0.35, 0.55)[LEVEL - 1]))  # chance of hitting each shot
 DAMAGE = int(os.environ.get("FR_RIVAL_DAMAGE", "12"))  # average damage every FIRE_RATE: the weapon that hits harder shoots slower
-RETURNS = float(os.environ.get("FR_RIVAL_RETURNS", "5"))  # seconds until respawn after dying
+RETURNS = float(os.environ.get("FR_RIVAL_RETURNS", "0"))  # seconds until respawn after dying; 0 = those of the mode, with time for the body to fall
 REACTION = float(os.environ.get("FR_RIVAL_REACTION", (1.2, 0.7, 0.4)[LEVEL - 1]))  # seconds from seeing you to the first shot
 IN_GAME = 11
 
@@ -378,7 +378,7 @@ class Bot:
         if self.hunt and t < self.hunt[1] and math.dist(self.hunt[0], self.pos) > 2:
             return self.hunt[0]
         self.hunt = None
-        Z = [z for z in g.zones.Z if not z.get("locked")]
+        Z = [z for z in g.zones.Z if not z.get("locked")] or g.zones.Z[:1]
         if not Z:
             return None
         F = [z for z in Z if z["owner"] != self.team]
@@ -504,9 +504,10 @@ class Bot:
         if self.u is None:
             return
         if not self.health:
-            if t - self.dead >= RETURNS:
+            returns = RETURNS or max(3.5, self.g.zones.RESPAWN)
+            if t - self.dead >= returns:
                 self.create()
-            elif self.placed and t - self.dead >= RETURNS - 0.5:
+            elif self.placed and t - self.dead >= returns - 0.5:
                 self.take_off()  # the body leaves first: it returns with the same identity
             return
         if t - self.last < 0.05:

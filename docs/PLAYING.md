@@ -40,9 +40,9 @@ To play on a server opened on your own computer, use the address shown in its **
 
 | Mode | How to win | Time |
 |---|---|---|
-| Domination | Three zones, each one you hold gives points. First to 750 | 10 min |
-| Occupy | One zone that moves every minute. First to 250 | 5 min |
-| Zone Control | One side attacks five zones in order, the other defends them. Each zone taken adds time | 3 min |
+| Domination | Three zones, each one you hold gives points. A zone of the rivals has to be cleared first; more teammates inside are quicker. First to 750 | 10 min |
+| Occupy | One zone that moves every minute, for whoever is in it alone. The clock stops while somebody holds it. First to 250 | 5 min |
+| Zone Control | One side attacks five zones in order, the other defends them. Up to three teammates take it faster. Each zone taken adds time | 3 min |
 
 ## Keys
 
