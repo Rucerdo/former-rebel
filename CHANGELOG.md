@@ -1,5 +1,30 @@
 # Changes
 
+## Not released yet
+
+Checked without the game only: tell us about anything that goes wrong.
+
+**After updating, press Install again**: there is a new list, that of the emojis. It takes a few minutes.
+
+- **No more going back to the base.** After dying, the server could take you to your spawn when you had already been walking for up to nine seconds, if you had been aiming, sprinting or using something. Now it places you at once and only once.
+- **Devices break.** Turrets, Spiderbots and drones now show how they are destroyed and go away: the game did not believe the health that the server told it. Bullets that pass through one always count.
+- **Bots are more like people.** Each has its own character. Badly hurt or with an empty magazine, they take cover and come back when they are well; they wait for you where you have gone out of sight, go for whoever brings down a teammate, look aside on the way, reload when nobody is looking, and shoot at the devices of the rivals.
+- The death screen has its countdown, and the emoji you answer with shows beside that kill for everybody. Bots answer too.
+- **No more jerks.** The server told the game a wrong time with every movement, and the game kept correcting itself: it has been so since the first version. The bots and the other players also move smoothly now, at the pace the game expects, whatever the connection does. And when the game takes the whole processor, the server no longer falls behind: it goes first, and writing its log no longer makes the match wait.
+- Drones and other small devices can be shot down: hits on them did not count. The game now shows the health each device has left.
+- The drones that fly are only stopped by walls: they used to end where nobody can walk.
+- Turrets and drones turn to whom they see, warn, take aim and then fire, with their own shots and sound. The incendiary drone leaves fire on its way, the Stolas flies round and dodges, the mine warns before it jumps, and the Spiderbot walks with its owner.
+- What the game itself puts on the map (a grenade, a dropped weapon, a mine) is now the same object for the server. Before, the server never answered it and put another one, so things could stay there or not react.
+- Shock Punch and Shuriken do something: the first stuns those in front of you and breaks their devices, the second hits the first one in its way.
+- EMPs, Lockout and the Spiderbot break the devices of the rivals, except the mines and drones that fly to somebody, which only stop for a while.
+- The abilities of the factions work as in the game. Many did nothing, or began on pressing the key: now they leave your hand, and begin where they land, with their own lights, sound and countdown, and everybody sees them.
+- Each one does what it should. Among others: the Firebomb sets fire to the ground around you, the Cherry Bomb disorients, the Spiderbot leaves whoever is near without abilities, the turret stays until it is broken, and Digital Ghillie Suit, Intel Suit, BioVida Boost, El Remedio, barriers, wires and mines have their real reach and duration.
+- Hijack takes the device of a rival you aim at and makes it yours. If there is none, it comes back sooner.
+- Ultras: the Purifier burns, the shotgun and the bubble of the AEGIS work, the Flash Shield blinds whoever is in front, the Apple of Eden takes you to the rival you aim at, and Lockout leaves the rivals without abilities.
+- An ability comes back counting from when its effect ends, and one that you ready and put away is not lost.
+
+Licence: the project is now under the GNU GPL, version 3, instead of CC BY-NC-SA 4.0. It can be mixed with other programs under that licence, and whoever shares a changed version has to give its source code.
+
 ## 0.1.2
 
 **After updating, press Install again**: the new modes and the bots need more of what is on each map. It takes a few minutes.

@@ -16,7 +16,7 @@ from server.zstd_stream import Decoder, Encoder
 
 CONNECTION_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
 
-from server import attachments, bridge, cosmetics, effects, equipment, loadouts, modes, profiles, room, weapons
+from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, profiles, room, skills, weapons
 from server.announcer import Announcer, Medals
 from server.bots import Human, mounted_weapon, op437
 from server.doors import Doors
@@ -42,18 +42,15 @@ def zz(v):
 
 
 def move_ack(m, tp=None):
-    """op36: confirms the movement orders of an op2 (u64, n, [mask ff, zz(-1-id), 0, zz(tick), ...]).
-    Fields: UID, last order, tick of that order, 0, tick difference of the server, 2 of flags (correct/teleport)"""
-    _, p = rd_varint(m, 1)
-    n, p = rd_varint(m, p)
-    if not n or m[p] != 0xFF:
+    """op36: confirms the movement orders of an op2. Fields: UID, last order, its clock, 0, 0, 2 of flags (correct/teleport).
+    The clock has to be the exact one: the game sets its own by it, and with another it goes back and forth (it jerks)"""
+    o = room.newest(m)
+    if not o:
         return None
-    i, p = rd_varint(m, p + 1)
-    t, p = rd_varint(m, p + 1)
     return (
         varint(AGENT)
-        + zz((i >> 1) + n - 1)
-        + zz(t >> 1)
+        + zz(o[0])
+        + zz(o[1])
         + (b"\0\0" + bytes([int(tp[3]) if len(tp) > 3 else 5]) + struct.pack("<4f", *tp[:3], tp[4] if len(tp) > 4 else 0) if tp else b"\0\0\0")
     )  # 5 = correct + teleport
 
@@ -71,30 +68,37 @@ OUTPUT = tuple(map(float, os.environ["FR_OUTPUT"].split())) if os.environ.get("F
 
 
 def respawn(p):
-    return varint(AGENT) + struct.pack("<3f", *p[:3]) + b"\0" * 9  # op155 phase 0: places the character (only if dead)
+    return varint(AGENT) + struct.pack("<4f", *p[:3], p[4] if len(p) > 4 else 0) + b"\0" * 5  # op155 phase 0: places the character (only if dead)
 
 
-def clock(m):
-    """time of an op2 with a single order: base + difference (both signed). After a teleport it counts again almost from zero"""
-    u = lambda v: (v >> 1) ^ -(v & 1)
-    b, p = rd_varint(m, 1)
-    _, p = rd_varint(m, p)
-    _, p = rd_varint(m, p + 1)
-    return u(b) + u(rd_varint(m, p + 1)[0])
+def op480(i, now, waits, forced):
+    """the countdowns of the death screen: when they can come back and when they do it on their own. now = the clock of op334, in seconds"""
+    return varint(i) + varint(now) + varint(round(waits * 1000)) + varint(round(forced * 1000))
 
 
 def heal(m, health=None, h=None):
-    """op3: returns the order of an op2 as state of the server with the health set (order+0x50).
-    Without this the character has health 0/100 and the game takes it for dead (agent+0x270=3)"""
-    _, p = rd_varint(m, 1)
-    if m[p : p + 2] != b"\1\xff" or m[-4:-1] != b"\0\x7f\0" or m[-5]:
+    """op3: returns the first order of an op2 as state of the server with the health set, or None if it cannot be read.
+    Without this the character has health 0/100 and the game takes it for dead (agent+0x270=3). It has to be a recent order: the game goes back to where it says.
+    h = time to set: the game ignores the health unless it is later than the last one it kept (0x1179f2f)"""
+    r = room.read_order(m)
+    if not r or len(m) <= r[3] or m[r[3]] != 0x7F:  # what they are doing comes after: it does not matter here
         return None
-    v = zz(HEALTH if health is None else health) + m[-4:]
-    if h is None:
-        return varint(AGENT) + b"\0" + m[p:-5] + v
-    _, i = rd_varint(m, p + 2)
-    _, f = rd_varint(m, i + 1)  # h = time to set: the game ignores the health unless it is later than the last one it kept (0x1179f2f)
-    return varint(AGENT) + b"\0" + m[p : i + 1] + zz(h) + m[f:-5] + v
+    try:
+        _, p = rd_varint(m, 1)
+        _, p = rd_varint(m, p)
+        _, i = rd_varint(m, p + 1)
+        _, f = rd_varint(m, i + 1)
+    except IndexError:
+        return None
+    e = f + len(r[0]) + 24  # where its health goes
+    v = zz(HEALTH if health is None else health) + m[r[3] - len(r[2]) : r[3]] + b"\x7f\0" + m[-1:]
+    return varint(AGENT) + b"\0\1" + m[p : i + 1] + zz(room.first_clock(m)[1] if h is None else h) + m[f:e] + v
+
+
+def since_correction(m):
+    """clock of the last op36 that moved them, as the game says in each op2: the positions count from there"""
+    v = rd_varint(m, 1)[0]
+    return (v >> 1) ^ -(v & 1)
 
 
 def confirm_ability(m, n, seen_uids):
@@ -181,23 +185,29 @@ AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapo
 REGENERATES = float(os.environ.get("FR_REGENERATE", "5"))  # seconds without damage before healing starts (0 = never)
 
 
-def impacts(m, shots, A):
+def impacts(m, shots, A, crossed=None):
     """Bullet impacts: they go inside the op2 order of the shot, which the game sends several times (shots = those already counted).
-    After the player and the shot counter comes the list of agents crossed by the bullet; before the UID, 01 = only crosses its volume (or a corpse) and 03 = hits it; the area comes after.
-    A = UIDs of the agents that can be hit. Returns [(uid, bytes of the area)]"""
+    After the player and the shot counter comes the list of agents crossed by the bullet. The mark before the UID has two bits: 1 = crosses its volume (alone, also a corpse),
+    2 = hits it, and then the area comes after. A person who is hit has both; a flying device, only the second.
+    A = UIDs of the agents that can be hit. Returns [(uid, bytes of the area)]
+    crossed(uid, origin, end) = whether the bullet goes through that device: when the game only says that it passes near one, the server has to find out"""
     k = m.find(varint(AGENT_LOW) + varint(PERSONAL))
     if len(m) < 100 or k < 0 or m[k:-1] in shots:
         return []
     shots.add(m[k:-1])
     o = []
+    ray = crossed and room.read_shot(m)
     for u in A:
         b = varint(int(u[16:], 16)) + varint(int(u[:16], 16))
+        n = len(o)
         i = m.find(b)
         while i >= 0:
             z = m[i + len(b) : i + len(b) + 40]
-            if i and m[i - 1] == 3:
+            if i and m[i - 1] in (2, 3):
                 o.append((u, z))
             i = m.find(b, i + 1)
+        if ray and len(o) == n and b in m and crossed(u, ray[1], ray[2]):
+            o.append((u, b""))
     return o
 
 
@@ -287,6 +297,7 @@ def ammo_of(i, n):
     return b"\2\2" + varint(1 << 22) + b"\1" + varint(i) + zz(0) + b"\1" + varint(i) + zz(n) + b"\0"
 
 
+AEGIS = "D68B02A45F6B22DD0002F702AE7FDD86"  # player_weapon_Ultimate_TankShield
 WEAPON_DROPS = "1D1DB086611309B6000323CACACCBA1B"  # player_weapon_dropped_trajectory
 GRENADE_COOLDOWN = float(os.environ.get("FR_GRENADE_COOLDOWN", "20"))  # own value: seconds until the next one
 
@@ -403,7 +414,7 @@ def _session(conn, log, pu, h, S):
     dec, enc, buf, t0, joined = Decoder(), Encoder(), b"", time.time(), False
     seen_uids = {}
     pending = []
-    uses = 0
+    uses = counted = 0
     uid_table = S.uid_table
     rv, pvp, scoreboard = S.rv, S.pvp, S.scoreboard
     h.send_out = lambda op, b: h.leaves.append((op, b))
@@ -480,12 +491,16 @@ def _session(conn, log, pu, h, S):
     h.translate = translate
     spot = spawn_point()
     h.health = HEALTH
-    player_order = [None]  # last order (op2) with a single simple order
+    player_order = [None]  # last movement message (op2): their health goes in it
     player_clock = [0]  # highest time seen or sent
+    moved = [None, 0]  # clock of the op36 that has just moved them, until the game counts from there, and when it was sent
+    owed = [False]  # their health has changed and there was no order to say it with
 
     def order_health(v):
         if not player_order[0]:
+            owed[0] = True
             return None
+        owed[0] = False
         player_clock[0] += 1
         return heal(player_order[0], v, player_clock[0])
 
@@ -532,6 +547,10 @@ def _session(conn, log, pu, h, S):
         h.health = 0
         pvp.falls(h.team)
         scoreboard.stage(h.u, DEAD)
+        if least() and not S.zones.ONE_LIFE:
+            now = round(time.time() - t0)
+            send(334, varint(now), "op334 clock of the death screen")
+            send(480, op480(AGENT, now, least(), max(least(), TERM)), "op480 countdown of the death screen")
         h.double.dies()
         if ready:
             memory("respawn_button", 0)
@@ -554,6 +573,72 @@ def _session(conn, log, pu, h, S):
     with S.k:
         ef = h.ef = S.effects(h, h)
         h.hidden = ef.hidden
+
+    def recharge(script, seconds):
+        """a new copy of that ability after those seconds"""
+        nonlocal counted
+        low, high = int(script[16:], 16), int(script[:16], 16)
+        seconds = float(COOLDOWN) if COOLDOWN else seconds
+        pending.append((time.time() + seconds, varint(low) + varint(high)))
+        pending.sort()
+        if seconds and effects.DEF.get(script) in devices.COUNTED:
+            counted += 1
+            send(15, devices.op15(AGENT, counted, ef.paint.put(script)[0], seconds), f"op15 the ability is back in {seconds:g} s")
+
+    def jump(p, yaw):
+        """the Apple of Eden takes them there"""
+        nonlocal tp
+        store.drop()
+        tp = (p[0], p[1] + 0.1, p[2], 13, yaw)
+
+    def sidearm(on):
+        """the pistol of the Flash Shield, and afterwards the weapons of before"""
+        e = attachments.selection()
+        t = time.time()
+        if on:
+            i = carry_to(lambda k: k.weapon(skills.SIDEARM, 2, []))()
+            enqueue(t + AMMO, lambda: send(437, op437(AGENT, i, 30, 0), "op437 ammo of the shield"))
+        elif h.lives():
+            u, sec = attachments.weapons_of(e["loadout"])
+            enqueue(t + 0.1, lambda: give_weapon(e, sec, 2))
+            enqueue(t + AMMO + 0.2, lambda: give_weapon(e, player_weapon[0] or u, 0))
+
+    ef.recharge, ef.jump, ef.sidearm = recharge, jump, sidearm
+    index = lambda u: 0 if u == b"\0\0" else AGENT if u == skills.SELF else ef.paint.put(u)[0]
+
+    def throws(m):
+        """what the player has just thrown: it is confirmed and its effect begins where it lands"""
+        for t in skills.throws(m):
+            what = ef.thrown(t)
+            if what:
+                log(f"[GAME] thrown: {what}, lands at {[round(x, 1) for x in t['at']]} in {t['flight']:.1f} s")
+                b = skills.op547(t, index)
+                send(547, b, "op547 confirms the throw")
+                send(17, ammo_of(index(t["item"]), 0), "op17 ability spent")
+        n = hand[0] == AEGIS and skills.fired(m, AEGIS)
+        if n and n != shot_of[0]:
+            shot_of[0] = n
+            ef.shotgun()
+
+    shot_of = [None]
+
+    def follows(m):
+        """what the script of an ability says while it runs"""
+        if m[:2] == b"\xc6\3":  # op454: the flamethrower starts or stops
+            ef.fire(skills.read_fire(m)[1])
+        elif m[:2] == b"\xe6\2":  # op358: a part of it ends
+            ef.flashes(*skills.finished(m))
+        elif m[:2] == b"\xef\2":  # op367: what it leaves on the map
+            u = skills.read_object(m)
+            if not any(e.paint.asked(h, *u) for e in S.E):
+                log(f"[GAME] nobody asked for the object of the node {u[1]}")
+        else:  # op390: whom they aim at with the Hijack or the Apple of Eden
+            t = skills.read_targets(m)
+            good = ef.aims(t, S.ap)
+            log(f"[GAME] aims at {len(t['who'])}: {len(good)} good")
+            send(390, skills.op390(AGENT, index(t["run"]), t, good, index), "op390 good targets")
+            if t["node"] == skills.HIJACK:
+                recharge(effects.EQUIP["hijack"], effects.COOLDOWN["hijack"] if good else effects.MISSED)
 
     def blow(u, d, what, weapon=None):
         device = ef.touches(u, d, S.ap)
@@ -876,11 +961,15 @@ def _session(conn, log, pu, h, S):
                 if o in (26, 147):
                     send(o, b, f"op{o} {t}")
         elif started and m and m[0] == 2:  # movement orders: without confirmation the game stops at 300
-            hand[0] = room.read_weapon(m) or hand[0]
+            drawn = room.read_weapon(m)
+            if drawn and drawn != hand[0]:
+                ef.draws(drawn)
+            hand[0] = drawn or hand[0]
+            throws(m)
             if time.time() > noise[0] and room.read_shot(m) and h.pos():
                 noise[0] = time.time() + 0.5
                 rv.heard(h.team, h.pos())
-            for u, zone in impacts(m, shots, rv.targets(h.team) | ef.targets(S.ap, h.team)):
+            for u, zone in impacts(m, shots, rv.targets(h.team) | ef.targets(S.ap, h.team), lambda u, a, b: ef.crossed(u, S.ap, a, b)):
                 head_bytes = HEAD in zone
                 con = weapon_of_shot(m)
                 q = reader() if reader else None
@@ -893,17 +982,25 @@ def _session(conn, log, pu, h, S):
                 if least():
                     death[0] = max(death[0], time.time() + TERM)
                 enqueue(max(time.time(), fallen[0] + 1.2), renew)
-            if heal(m):
+            if moved[0] is not None and (since_correction(m) == moved[0] or time.time() - moved[1] > 1):
+                moved[0] = None
+            readable = moved[0] is None and heal(m)
+            if readable:
                 player_order[0] = m
-                player_clock[0] = max(player_clock[0], clock(m))
+                player_clock[0] = max(player_clock[0], room.first_clock(m)[1])
+                if owed[0] and alive:
+                    send(3, order_health(h.health), f"op3 health {h.health}")
             h.inside and h.double.move_it(m, carries)
             a = move_ack(m, tp)
             if a:
                 send(36, a, f"op36 TP {tp}" if tp else "op36 ack")
+                if tp:
+                    player_order[0] = None  # its position counts from the spot before
+                    moved[:] = room.newest(m)[1], time.time()
                 tp = None
             if not alive:
                 delay += 1
-            h3 = order_health(HEALTH) if heal(m) and not alive and delay > 30 else None  # with the new position already in the orders
+            h3 = order_health(HEALTH) if readable and not alive and delay > (3 if ready else 30) else None  # on entering, once it has settled
             if h3:
                 alive = True
                 tp = spot
@@ -929,6 +1026,7 @@ def _session(conn, log, pu, h, S):
         elif started and m[0] == 40 and os.environ.get("FR_CONFIRM", "1") == "1":  # ability: confirm it
             k = confirm_ability(m, uid_table(), seen_uids)
             col = placing(m)
+            begun = None if k else skills.read_start(m)
             if k and ef:  # index of the execution, to be able to end it (op37)
                 q = 0
                 for _ in range(4):
@@ -946,6 +1044,7 @@ def _session(conn, log, pu, h, S):
                 col = None
             shot = launching(m)
             if shot:
+                ef.grenade_path(begun and begun[2])
                 ef.launch(*shot)
                 grenade[1] = time.time() + GRENADE_COOLDOWN
                 send(17, ammo_of(grenade[0], 0), "op17 grenade spent")
@@ -953,11 +1052,10 @@ def _session(conn, log, pu, h, S):
             if col and col[0] == M79:
                 ef.shoot([col[1][0], col[1][1] + EYES, col[1][2]])
                 col = None
-            what = (
-                "grenade"
-                if shot
-                else next((q for q in (ef.use(d, col and col[0], col and col[1:]) for d in dict.fromkeys(U[1:])) if q), None) if (col or k) else None
-            )  # second and third: definition and its parent
+            refused = k and time.time() < ef.locked and U[1] in effects.DEF
+            what = "grenade" if shot else ef.field(begun) if begun else None
+            if k and not shot and not refused:
+                what = next((q for q in map(ef.use, dict.fromkeys(U[1:])) if q), None)  # second and third: definition and its parent
             log(f"[GAME] ability {U[1]} {U[2] if U[2] != U[1] else ''}: {what or 'no known effect'}")
             if col and not what:
                 log(f"[GAME] deployable object without a known sheet: {col}")
@@ -966,19 +1064,27 @@ def _session(conn, log, pu, h, S):
             if k:
                 if k[0]:
                     send(26, k[0], "op26 ability")
+                if refused:
+                    send(37, b"\2" + varint(AGENT) + varint(ef.latest[1]) + b"\0", "op37 no abilities for now")
+                    return
                 send(40, k[1], "op40 confirms ability")
                 if k[2] == ultra_script():
                     charge.used()
                     charge.runs(U[1], k[3], place)
-                else:
-                    s = float(COOLDOWN) if COOLDOWN else effects.COOLDOWN.get(what, 20)
-                    s and pending.append((time.time() + s, k[2]))
-                pending.sort()
+                elif what == "m79" or not what:
+                    recharge(U[1], effects.COOLDOWN.get(what, 20))  # the others, when they end (effects.py)
         elif started and m[:2] == b"\x81\3" and ef:
             r = impact(m)
             if r:
                 log(f"[GAME] impact of {r[0]} at {[round(x, 1) for x in r[1]]}")
                 ef.impact(r[0], list(r[1]))
+        elif started and m[:2] in (b"\x86\3", b"\xc6\3", b"\xe6\2", b"\xef\2"):
+            try:
+                follows(m)
+            except (ValueError, IndexError, TypeError, struct.error) as e:
+                log(f"[GAME] cannot read what the ability says: {e!r}")
+        elif started and m[:2] == b"\xdc\3":  # op476: the emoji with which they answer to their death
+            scoreboard.reacts(h.u, *skills.read_reaction(m))
         elif started and m[:2] == b"\x81\2":  # op257: they start or stop holding the key at an object
             u, on = held_key(m)
             S.zones.holds(h.u, u, on)

@@ -44,4 +44,15 @@ with tempfile.TemporaryDirectory() as folder:
     m = manifest.build(folder)
 assert m["version"] == "main_1234" and m["fileList"] == ["a.txt", "version.txt"], m
 assert [(a["id"], a["size"], a["hash"]) for a in m["archives"]] == [(0, 500, "77"), (1, 600, "88")]
+
+# the log is written apart, in order and to the last line
+with tempfile.TemporaryDirectory() as folder:
+    kept, front_door.LOG = front_door.LOG, os.path.join(folder, "a.log")
+    for k in range(500):
+        front_door.log(f"line {k}")
+    front_door.write_log()
+    with open(front_door.LOG, encoding="utf-8") as f:
+        assert [x.split()[-1] for x in f] == [str(k) for k in range(500)]
+    front_door.LOG = kept
+front_door.hurry()
 print("all fine")

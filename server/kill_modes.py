@@ -8,7 +8,8 @@ import struct
 
 from server.announcer import BOUNTY
 from server.capture import Capture, op43_props, op401_props
-from server.match_state import IN_GAME, combine
+from server.devices import op25
+from server.match_state import IN_GAME
 from server.scoreboard import stop, uid_bytes, varint, zz
 from server.scripts import MARK
 
@@ -23,14 +24,6 @@ HOT, WORTH, LEAVES = 3, 3, 3  # bounties of one life to become the Hot Shot, wha
 def op469(i, seconds, on=None, teams=BOTH):
     """an object of the mode that is picked up; seconds = what it lasts, 0 to withdraw it (or, with on, for ever). teams = one bit for each that can"""
     return b"\1" + varint(i) + b"\0" + varint(seconds) + bytes([seconds > 0 if on is None else on]) + varint(12) + bytes([teams, 0]) + b"\0"
-
-
-def op25(i, values):
-    """values of an object or of a character: [(place, whole number or yes/no)]"""
-    parts = [varint(i) + varint(len(values))]
-    for k, v in values:
-        parts += [zz(k) + b"\0", v] if isinstance(v, bool) else [zz(k) + b"\1" + zz(v)]
-    return combine([*parts, False])
 
 
 def op489(*marked):

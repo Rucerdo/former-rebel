@@ -201,6 +201,10 @@ class Builder:
         weapon = [[s.uid, kind(s), self.lib.target_uid(s, "myWeaponType")] for s in self._kind("WeaponMasteryMedal")]
         return {"match": [[s.uid, kind(s)] for s in self._kind("Medal")], "weapon": weapon}
 
+    def emojis(self):
+        """what each one says"""
+        return {s.uid: self.lib.value(s, "myFeeling", "Approval") for s in self._kind("Emoji")}
+
     def scripts(self):
         table = {}
         for n in self.archive:
@@ -299,7 +303,7 @@ def build(tell=print):
     attachments, maps = b.attachments(), b.maps()
     tables = {
         "attachments": attachments, "weapons": b.weapons(attachments), "skins": b.skins(), "outfits": b.outfits(), "loadouts": b.loadouts(), "factions": b.factions(),
-        "medals": b.medals(), "scripts": b.scripts(), "environments": b.environments(), "ultra": b.ultra(), "texts": b.texts(),
+        "medals": b.medals(), "emojis": b.emojis(), "scripts": b.scripts(), "environments": b.environments(), "ultra": b.ultra(), "texts": b.texts(),
     }  # fmt: skip
     tell("maps")
     tables["maps"], tables["doors"] = level.build(archive, maps)

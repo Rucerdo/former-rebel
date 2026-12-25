@@ -7,7 +7,9 @@ from unicorn import UC_HOOK_MEM_READ_UNMAPPED
 
 from gamefiles.emulator import Emulator
 from server import bots as RV
-from server import tables
+from server import devices, tables
+from server import game_server as GS
+from server.proxy import varint
 
 random.seed(1)
 bad = 0
@@ -19,6 +21,12 @@ for op, b in (
     (3, RV.op3(600, 5, 1234, (1, 2, 3), 1.0, 2, 77, (), 1.0)),
     (3, RV.op3(600, 5, 1234, (1, 2, 3), 1.0, 6, 77, (), 2.0, -0.2)),
     (3, RV.op3(600, 5, 1234, (1, 2, 3), 1.0, 0, 77)),
+    (17, RV.reloads(600, 4, 20)),
+    (17, devices.left(600, 0, 40123)),
+    (334, varint(4000)),
+    (480, GS.op480(2, 4000, 1.8, 8)),
+    (476, varint(500) + varint(501) + varint(600)),
+    (155, GS.respawn((1, 2, 3, 13, 0.5))),
 ):
     r = e.parse(op, b)
     ok = r[1:] == (True, 1, 0)

@@ -7,7 +7,8 @@ import random
 
 from server.announcer import FLAG_RETURNED, FLAG_SCORED, FLAG_TAKEN
 from server.capture import op26, op43_props, op401_props
-from server.kill_modes import BOTH, Deathmatch, op25, op469, op489
+from server.devices import op25
+from server.kill_modes import BOTH, Deathmatch, op469, op489
 from server.match_state import IN_GAME, op471
 from server.scoreboard import stop
 
@@ -219,7 +220,9 @@ class Flags(Deathmatch):
         guard = sum(map(ord, who or "")) % 3 == 0
         if not mine["home"]:  # first of all, the own one
             at = mine["at"] or mine.get("last")
-            if at and (guard or mine["at"] and math.dist(pos, at) < 25 or math.dist(pos, at) < 15):
+            # both flags are away: if everybody stays with whoever carries theirs, nobody scores. They take turns to go for their own
+            fetches = theirs["who"] and (sum(map(ord, who or "")) + int(self.watch() / 20)) % 3
+            if at and (guard or fetches or mine["at"] and math.dist(pos, at) < 25 or math.dist(pos, at) < 15):
                 return mine["at"] or self.plan(who, lambda: list(at), 1.5)
         if guard:
             return self.plan(who, lambda: self.around(self.base(team), 12), random.uniform(7, 14))

@@ -34,6 +34,7 @@ class Conn:
         self.e = Encoder()
         self.b = b""
         self.k = 0
+        self.since = 100  # clock of the last correction: the orders count from there
         self.t = 0.02
 
     def settimeout(self, t):
@@ -53,6 +54,11 @@ class Conn:
             self.b = self.b[p + (n >> 1) :]
             op, q = rd_varint(m, 0)
             self.M.append((op, m[q:]))
+            if op == 36:
+                p = rd_varint(m, rd_varint(m, q)[1])[1]
+                v, p = rd_varint(m, p)
+                if m[p + 2] & 4:
+                    self.since = v >> 1
 
     def send_to(self, *L):
         self.q.put(self.e.feed(b"".join(varint(len(m) << 1) + m for m in L)))
@@ -61,11 +67,11 @@ class Conn:
         self.k += 1
         self.send_to(
             b"\2"
-            + varint(200)
+            + zz(self.since)
             + b"\1\xff"
             + varint(2 * self.k + 1)
             + b"\0"
-            + zz(self.k * 20)
+            + zz(100 + self.k * 20 - self.since)
             + bytes(4)
             + b"\x10\x20\x05"
             + varint(1000)

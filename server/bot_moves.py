@@ -10,6 +10,8 @@ RUN, SPRINT, SIDEWAYS, CROUCHED = 4.9, 7.2, 3.9, 2.7  # m/s
 PICKS_UP = 30  # m/s2, also to stop
 JUMP_HEIGHT, JUMP_LASTS = 0.52, 0.45
 SLIDE_START, SLIDE_BRAKE, SLIDE_LENGTH = 8.4, 5, 3.0  # m/s, m/s2, m
+EVERY = 0.016  # seconds between two orders. The games guess where a body goes until its next order and then correct it: at any other pace, or an uneven one, it jerks
+MOST = 12  # orders at once after a pause; what is older is skipped
 TURNS = math.radians(420)  # per second, when it only looks where it goes
 
 

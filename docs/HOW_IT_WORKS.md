@@ -57,10 +57,22 @@ Some of the most used messages, from the server unless stated:
 | 34 | Kill feed |
 | 36 | Answer to a movement; also teleports |
 | 40 | Script of an ability (both ways) |
+| 38, 39, 42, 361 | What that script waits for: variables, its device, permission to go on, pulses |
 | 43 | Capture zone |
 | 147, 155 | Enter the match, respawn |
 | 190 | Loadout chosen in the menus (both ways) |
 | 272, 277, 278, 282 | State of the match, limit, winners, clock |
+| 25, 28, 48, 49 | A device: its values, the way it goes, where it aims and whether it is on the alert |
+| 389, 538, 541 | The weapon of a device: its shots and what it stops in the air |
+| 367 | The game names an object it has just made, and waits for the server to give it back with that name |
+| 334, 480 | Clock and countdowns of the death screen |
+| 476 | The emoji that whoever has died answers with (both ways) |
+| 390 | Whom the player aims at with an ability, and which ones are good (both ways) |
+| 547 | What was thrown is good |
+
+The health of a player goes in an op3, which is one of their own movement orders sent back: it has to be a recent one, because the game goes back to where it says. That of a device goes in an op17. In both, the game ignores it unless its clock is later than that of the last one. After an op36 that moves the player, positions count from the new place, and each op2 begins with the clock of the last op36 that did so.
+
+An ability that is thrown goes like this: the game plays the gesture and says, inside its movement orders (op 2), what left the hand and where it will land. The server confirms it, and when it lands starts the script that does the rest. `server/skills.py` has which script that is and what it waits for; `server/effects.py`, what it does to people; `server/devices.py`, how a turret, a drone or a mine moves, aims and fires.
 
 Each module explains at the top the messages it deals with. Numbers such as `0x142ce1700` or `+0x348` are addresses and offsets in the last version of the game, kept so that others can check the finding.
 

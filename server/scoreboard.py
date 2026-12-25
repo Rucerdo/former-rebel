@@ -104,6 +104,7 @@ class Scoreboard:
     def __init__(self, send, uid_table=None):
         self.send, self.uid_table = send, uid_table
         self.J = {}
+        self.last = {}  # {who died: index of that kill}, until they answer with an emoji
         self.another = []  # table() = op26 entries already sent
 
     def join_up(self, uid, i, title, team, ident):
@@ -157,15 +158,25 @@ class Scoreboard:
         if not self.uid_table or killer not in self.J or dies not in self.J:
             return
         i = self.uid_table()
-        self.send(
-            26, b"\0\2" + uid_bytes("5844454649414E54%016X" % random.randrange(1 << 48, 1 << 56)) + uid_bytes(ability_id or weapon), "op26 kill and weapon"
-        )
+        event = uid_bytes("5844454649414E54%016X" % random.randrange(1 << 48, 1 << 56))
+        self.send(26, b"\0\2" + event + uid_bytes(ability_id or weapon), "op26 kill and weapon")
+        self.last[dies] = i, event
         stop(
             self.send,
             34,
             lambda q: op34(i, self.sees(killer, q), self.sees(dies, q), 0 if ability_id else i + 1, head, pos or (0, 0, 0), i + 1 if ability_id else 0),
             f"op34 {self.J[killer]['title']} kills {self.J[dies]['title']}" + (" in the head" if head else ""),
         )
+
+    def reacts(self, dies, emoji, event=None):
+        """whoever has died answers with an emoji: everybody sees it beside that kill, once. event = the kill, as their game says it"""
+        i, e = self.last.get(dies, (None, None))
+        if i is None or dies not in self.J or event not in (None, e):
+            return
+        del self.last[dies]
+        k = self.uid_table()
+        self.send(26, b"\0\1" + (uid_bytes(emoji) if isinstance(emoji, str) else emoji), "op26 emoji")
+        stop(self.send, 476, lambda q: varint(k) + varint(i) + varint(self.sees(dies, q)["i"]), f"op476 {self.J[dies]['title']} reacts to their death")
 
     def order(self, q=None):
         return [[self.sees(u, q)["i"] for u, j in sorted(self.J.items(), key=lambda x: -x[1]["points"]) if j["team"] == e] for e in (0, 1)]  # the best first

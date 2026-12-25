@@ -20,18 +20,18 @@ There are names, numbers and formats that both programs need in order to underst
 ## What is asked of users
 
 - Use a copy of the game you obtained lawfully. The terms you accepted with it, and the laws of your country, may limit what you can do with it: it is up to you to check them.
-- Do not make money with it: see [below](#not-for-profit).
+- Please do not make money with it: see [below](#not-for-profit).
 - Do not use the names, logos or pictures of the game or of its makers in a way that suggests that they are behind it.
 - Do not share game files, nor the folders `data` and `assets`, here, or through servers or communities that use this project.
 
 ## Not for profit
 
-The [licence](LICENSE) does not allow commercial use. So that nobody has to guess, this is how the contributors of the project understand it:
+The project is given away, and its contributors would like it to stay that way for everybody. This is a request: the [licence](LICENSE) does not forbid commercial use, and nothing here adds conditions to it.
 
-- **Not allowed:** selling the project or a changed version of it, charging for entering a server, for a seat in it or for advantages, putting it behind a subscription or advertising, or selling computers or services with it.
-- **Allowed:** playing, running a server for friends or for a community that anybody can join for free, sharing the bill of that server among those who want to without giving them anything in return, and teaching, studying or writing about it.
+- **Please do not:** sell the project or a changed version of it, charge for entering a server, for a seat in it or for advantages, put it behind a subscription or advertising, or sell computers or services with it.
+- **Go ahead:** playing, running a server for friends or for a community that anybody can join for free, sharing the bill of that server among those who want to without giving them anything in return, and teaching, studying or writing about it.
 
-Changed versions can be shared, under the same licence, saying where they come from and without passing for this project. The licence covers what was written for this project; it gives no right over the game.
+Changed versions can be shared, under the same licence and with their source code, saying where they come from and without passing for this project. The licence covers what was written for this project; it gives no right over the game.
 
 ## For rights holders
 

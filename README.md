@@ -60,10 +60,10 @@ Please keep it that way: do not upload game files, or folders `data`, `assets` a
 
 ## Licence
 
-© 2026 the contributors of Former Rebel. [CC BY-NC-SA 4.0](LICENSE): use it, change it, share it and run your own community with it, as long as you
+© 2026 the contributors of Former Rebel. This program is free software under the [GNU General Public License, version 3](LICENSE): use it, study it, change it, share it and run your own community with it. If you share it, changed or not,
 
 - say where it comes from and what you changed,
-- do not make a business of it, and
-- share your versions under this same licence.
+- give its source code too, and
+- keep this same licence.
 
-What counts as a business is explained in [LEGAL.md](LEGAL.md#not-for-profit). Because of that limit it is not "open source" in the strict sense, although all its source is here. Third-party parts keep their own licences: [THIRD_PARTY.md](THIRD_PARTY.md). It comes without any warranty.
+Versions up to 0.1.2 were published under CC BY-NC-SA 4.0. The licence does not forbid charging, but the project asks you not to: see [LEGAL.md](LEGAL.md#not-for-profit). Third-party parts keep their own licences: [THIRD_PARTY.md](THIRD_PARTY.md). It comes without any warranty.

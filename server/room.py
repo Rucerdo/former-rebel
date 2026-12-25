@@ -18,13 +18,16 @@ import types
 
 import paths
 from server import admin, attachments, equipment, modes, sight, tables, weapons
+from server.bot_moves import EVERY
 from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op27, op32, op153, shot, zz
-from server.effects import Effects
+from server.effects import HOLD, SHEET, Effects
 from server.match_state import PREPARES, Match
 from server.navigation import NavMesh
 from server.proxy import rd_varint, varint
 from server.scoreboard import Scoreboard, bot_account
 from server.scripts import ScriptRunner
+
+OF_A_DEVICE = (17, 25, 28, 40, 48, 49, 79, 315, 538, 541)  # messages that begin with the character they are about
 
 RIVALS, ALLIES = int(os.environ.get("FR_RIVALS", "3")), int(os.environ.get("FR_ALLIES", "2"))  # size of the teams: yours is ALLIES + 1; bots fill the gaps
 TOGETHER = os.environ.get("FR_TEAMS", "share_out") == "together"  # all the players against the bots; otherwise they are shared out between both teams
@@ -54,6 +57,50 @@ def reserved():
         return time.time() - os.path.getmtime(RESERVE) < 6
     except OSError:
         return False
+
+
+def first_clock(m):
+    """(number, clock) of the first order of an op2. The clock goes in two pieces: that of the message and what each order adds, both signed"""
+    signed = lambda v: (v >> 1) ^ -(v & 1)
+    try:
+        base, p = rd_varint(m, 1)
+        n, p = rd_varint(m, p)
+        if not n or m[p] != 0xFF:
+            return None
+        i, p = rd_varint(m, p + 1)
+        return i >> 1, signed(base) + signed(rd_varint(m, p + 1)[0])
+    except IndexError:
+        return None
+
+
+def newest(m):
+    """(number, clock) of the last order of an op2 that can be read whole. The first one is complete; the others only bring what changes: the mask says what.
+    If the last one brings something else than movement, the first: the rest come again in the next message"""
+    first = first_clock(m)
+    if not first:
+        return None
+    signed = lambda v: (v >> 1) ^ -(v & 1)
+    base, q = rd_varint(m, 1)
+    n, q = rd_varint(m, q)
+    for k in range(len(m) - 5, q + 1, -1) if n > 1 else ():
+        try:
+            mask = m[k]
+            v, p = rd_varint(m, k + 1)
+            back, p = rd_varint(m, p)
+            d, p = rd_varint(m, p)
+            for bit, whole, fixed in ((1, 4, 0), (2, 0, 2), (2, 2, 0), (4, 0, 12), (16, 0, 12), (128, 1, 0), (8, 0, 1), (32, 0, 1)):
+                if mask & bit:
+                    p += fixed
+                    for _ in range(whole):
+                        _, p = rd_varint(m, p)
+            if mask & 64:
+                p = p + 1 if not m[p] else len(m)
+        except IndexError:
+            continue
+        o = v >> 1, signed(base) + signed(d)
+        if p == len(m) - 1 and v & 1 and 0 < back <= o[0] - first[0] < 1000 and 0 <= o[1] - first[1] < 20000:
+            return o
+    return first
 
 
 def read_order(m):
@@ -168,7 +215,8 @@ class Double:
         self.shots = set()
         self.gestures = collections.deque(maxlen=40)
         self.k = 0
-        self.t0 = self.last = 0
+        self.ms = 0  # clock of its orders, and the number and clock of the last one of its game
+        self.latest = None
         self.preview = None
 
     def new_uid(self):
@@ -190,7 +238,7 @@ class Double:
         S.fresh(h.i)
         self.red = []
         self.n = -1
-        self.t0 = time.time()
+        self.ms = 0
         self.anchor = self.preview = None
         self.placed = True
         self.send_to(
@@ -223,17 +271,18 @@ class Double:
             self.send(79, b"\1" + varint(self.h.i), f"op79 removes the body of {self.h.title}")
         self.placed = False
 
-    def order(self, look, pos, stage, A=()):
+    def order(self, look, pos, stage, A=(), ms=16):
+        """ms = how long after the one before, by the clock of its game: so the others see it at its pace, whatever the network does"""
         self.preview = (look, pos, stage)
         self.n += 1
-        self.last = time.time()
+        self.ms += ms
         self.send(
             3,
             varint(self.h.i)
             + b"\x6a\x01\xff"
             + varint(2 * self.n + 1)
             + b"\0"
-            + zz(int((self.last - self.t0) * 1000))
+            + zz(self.ms)
             + look
             + struct.pack("<3f", *pos)
             + bytes(12)
@@ -257,8 +306,9 @@ class Double:
         t = t if t and t[3] not in self.shots else None
         o = read_order(m)
         G = [g for g in read_gestures(m, o[3]) if g not in self.gestures] if o else []
-        if not o or not t and not G and time.time() - self.last < 0.03:
-            return
+        now = first_clock(m)
+        if not o or not t and not G and self.latest and now[0] == self.latest[0]:
+            return  # the same order again
         p = self.h.pos()
         if p:  # the order brings the position from the last forced spot: the origin comes from the one read by the helper
             d = [a - b for a, b in zip(p, o[1])]
@@ -276,7 +326,11 @@ class Double:
             if t[0] != self.weapon and t[0] in attachments.WEAPONS:
                 self.carries(t[0], fitted(t[0]))
             A = [shot(self.h.i, *self.i_arma, self.i_mat, self.k, t[1], t[2])]
-        self.order(o[0], [a + b for a, b in zip(self.anchor, o[1])], o[2], A)
+        since = now[1] - self.latest[1] if self.latest else 16
+        if not t and not G and 0 <= since < 12:
+            return  # a game that draws very fast: not all of them are needed
+        self.latest = now
+        self.order(o[0], [a + b for a, b in zip(self.anchor, o[1])], o[2], A, since if 0 < since < 1000 else 16)
 
     def dies(self):
         """the health is already zero: the body falls"""
@@ -336,6 +390,7 @@ class Room:
     def effects(self, me, h):
         """the abilities of a player (h) or of the bots (None)"""
         ef = Effects(self.send, self.device(h), self.remove_device, me, self.rv, paint=ScriptRunner(self.send, self.uid_table, AGENT, h))
+        ef.uid_of = self.ap.get
         self.E.append(ef)
         b = self.E[0]
         for e in self.E:
@@ -360,7 +415,7 @@ class Room:
             b = f(h)
             if b is None:
                 continue
-            if op in (17, 79, 315) and h.ignore:
+            if op in OF_A_DEVICE and h.ignore:
                 i, _ = rd_varint(b, op == 79)
                 if i in h.ignore:  # a device that was already there when they arrived: they do not know it
                     if op == 79:
@@ -392,15 +447,16 @@ class Room:
             h.base.pop(i, None)
 
     def device(self, h):
-        def spawn(sheet, pos, yaw, by=None):
+        def spawn(sheet, pos, yaw, by=None, run=0):
             u = f"{PERSONAL}{(int(time.time() * 1000) % 0x7fffffff << 16) + 0x200000000 + self.n:016X}"
             i = self.n
+            health = next((HOLD[k] for k, v in SHEET.items() if v == sheet), 100)
             self.ap[i] = u
             self.devices.add(i)
             self.send(26, op26([u, sheet]), "op26 device")
             self.send.each_one(
                 27,
-                lambda q: op27(pos, yaw, i, i + 1, i + 1000, 100, by.i if by else AGENT if q is h or not h or not q else h.i),
+                lambda q: op27(pos, yaw, i, i + 1, i + 1000, health, by.i if by else AGENT if q is h or not h or not q else h.i, run),
                 f"op27 device {sheet} at {[round(v, 1) for v in pos]}",
             )
             return i
@@ -484,8 +540,10 @@ class Room:
 
     # --- running
     def run(self):
+        following = time.perf_counter()
         while self.living:
-            time.sleep(0.02)
+            following = max(following + EVERY, time.perf_counter() - EVERY)  # always the same pace, without piling up what it could not do
+            time.sleep(max(0.001, following - time.perf_counter()))
             with self.k:
                 try:
                     self.turn()

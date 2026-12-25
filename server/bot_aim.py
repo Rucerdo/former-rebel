@@ -48,14 +48,17 @@ class Aim:
     def can(self, t, seen):
         return t >= self.ready and seen >= own("FR_RIVAL_REACTION", REACTS, self.level)
 
+    def reload(self, t):
+        self.left, self.burst = self.clip, self.new_burst()
+        self.ready = t + RELOADS
+
     def fire(self, t, d, error):
         """a bullet at a body d metres away. Returns (damage, whether the head was hit, error sideways and upwards in metres)"""
         self.left -= 1
         self.burst -= 1
         self.ready = max(self.ready + self.every, t - 0.05 + self.every)
         if self.left <= 0:
-            self.left, self.burst = self.clip, self.new_burst()
-            self.ready = t + RELOADS
+            self.reload(t)
         elif self.burst <= 0:
             self.burst = self.new_burst()
             self.ready = t + random.uniform(*RESTS[self.level - 1])

@@ -7,7 +7,7 @@ import time
 from server import tables
 from server.capture import NOBODY, inside
 from server.match_state import varint, zz
-from server.proxy import rd_varint
+from server.skills import child
 
 SECONDS = os.environ.get("FR_ULTRA")
 NAMES = {
@@ -30,12 +30,6 @@ LOOKS = 0.5  # seconds between two looks for rivals of the goggles
 def op17(points):
     """property 38 of the character: points of the Ultra. 2 = index of the character, 2 = block of properties"""
     return b"\2\2" + varint(1 << 38) + zz(points)
-
-
-def child(execution):
-    """name of the first script that another one runs, from its own (two varints, as in op26): the game works it out in the same way"""
-    low, p = rd_varint(execution, 0)
-    return varint(low >> 32 << 32 | low * 100 + 1 & 0xFFFFFFFF) + execution[p:]
 
 
 def op358(i, node):

@@ -9,8 +9,11 @@
 The Keel channels (1100x and 11010) are TCP and the server speaks first: a frame with an address, an empty frame, and then the client
 moves on to TLS. Frame = varint(length * 2) + category + contents."""
 
+import atexit
+import ctypes
 import datetime
 import os
+import queue
 import socket
 import ssl
 import sys
@@ -25,13 +28,48 @@ LOG = paths.state("server.log")
 PROXY = 11002
 MATCH = 11010
 TLS_HANDSHAKE = 0x16
+ABOVE_NORMAL = 0x8000
+_LINES = queue.SimpleQueue()
 _LOCK = threading.Lock()
 
 
 def log(text):
-    line = f"[{datetime.datetime.now():%H:%M:%S.%f}"[:-3] + f"] {text}\n"
-    with _LOCK, open(LOG, "a", encoding="utf-8") as f:
-        f.write(line)
+    """notes it down for later: whoever writes the file must not make the match wait"""
+    _LINES.put(f"[{datetime.datetime.now():%H:%M:%S.%f}"[:-3] + f"] {text}\n")
+
+
+def write_log():
+    """what there is to write"""
+    with _LOCK:
+        L = []
+        while not _LINES.empty():
+            L.append(_LINES.get())
+        if L:
+            with open(LOG, "a", encoding="utf-8") as f:
+                f.writelines(L)
+
+
+def keep_log():
+    atexit.register(write_log)
+
+    def writes():
+        while True:
+            time.sleep(0.1)
+            try:
+                write_log()
+            except OSError:
+                pass  # the folder is busy: what comes next will be written
+
+    threading.Thread(target=writes, daemon=True).start()
+
+
+def hurry():
+    """the game takes the whole processor: without going first, the match answers late and everything jerks. It uses very little"""
+    if sys.platform == "win32":
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetPriorityClass(ctypes.c_void_p(kernel.GetCurrentProcess()), ABOVE_NORMAL)
+        ctypes.WinDLL("winmm").timeBeginPeriod(1)
 
 
 def frame(category, contents):
@@ -131,6 +169,7 @@ def listen(port, attend, host="127.0.0.1", context=None):
         while True:
             try:
                 conn, address = server.accept()
+                conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)  # every message leaves at once, without waiting for more
             except OSError:
                 continue
             threading.Thread(target=attend, args=(conn, address, port, context), daemon=True).start()
@@ -150,6 +189,8 @@ def main():
     from server import web_services
 
     open(LOG, "w").close()
+    keep_log()
+    hurry()
     if os.environ.get("FR_SERVER", "127.0.0.1") in ("", "127.0.0.1"):
         open_match()
     context = tls_context()

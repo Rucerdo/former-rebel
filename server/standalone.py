@@ -63,6 +63,8 @@ if __name__ == "__main__":
 
     front_door.LOG = paths.state("match.log")
     open(front_door.LOG, "w").close()
+    front_door.keep_log()
+    front_door.hurry()
     if not a["listen"].startswith("127.") and not a["password"]:
         print("WARNING: without a password anybody who reaches this address can join")
     front_door.log(f"[SERVER] {a['title']}: {a['mode']} on {a['arena']}")
