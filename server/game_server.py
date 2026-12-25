@@ -20,7 +20,7 @@ from server import attachments, bridge, cosmetics, devices, effects, equipment, 
 from server.announcer import Announcer, Medals
 from server.bots import STREAKS, Human, mounted_weapon, op24, op437
 from server.doors import Doors
-from server.effects import GRENADE, M79
+from server.effects import GRENADE, KILLSTAR, M79, SAW
 from server.match_state import IN_GAME, PREPARES
 from server.op_names import NAMES
 from server.placement import Placement
@@ -201,7 +201,7 @@ HEAD = varint(0x2FC88BF3E) + varint(0x84B8EF74504F4CAB)  # area of the body that
 RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
 TERM = float(os.environ.get("FR_TERM", "8"))  # if F is not pressed, back on their own this many seconds after dying, as in the original game
 AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapon and setting its ammo
-REGENERATES = float(os.environ.get("FR_REGENERATE", "5"))  # seconds without damage before healing starts (0 = never)
+REGENERATES = float(os.environ.get("FR_REGENERATE", "4"))  # seconds without damage before healing starts (0 = never)
 
 
 def impacts(m, shots, A, crossed=None):
@@ -285,7 +285,7 @@ def placing(m):
 
 
 def launching(m):
-    """long op40 of a grenade: (object, spot of the hand, direction) or None"""
+    """long op40 of a grenade or of a saw: (object, spot of the hand, direction) or None"""
     k = m.find(b"SkillScriptDeployInfo")
     if k < 0:
         return None
@@ -293,7 +293,7 @@ def launching(m):
     g = re.search(r", Transform = \{ ([^}]*)\}", t)
     o = re.search(r"WeaponItemTypeUID = #([0-9A-F]{32})", t)
     d = re.search(r"TrajectoryDirectionOnEnd = (\S+) (\S+) ([^\s,]+)", t)
-    if not g or not o or not d or o[1] not in GRENADE:
+    if not g or not o or not d or o[1] not in (*GRENADE, SAW):
         return None
     return o[1], [float(l.split()[3]) for l in g[1].split(",")[:3]], [float(x) for x in d.groups()]
 
@@ -592,6 +592,24 @@ def _session(conn, log, pu, h, S):
         if b:
             send(3, b, f"op3 you heal: health {h.health}")
 
+    def spends(n):
+        """the player pays with health; it never kills them"""
+        if not alive or death[0] or h.health <= 1:
+            return
+        h.health = max(1, h.health - n)
+        b = order_health(h.health)
+        if b:
+            send(3, b, None)
+
+    def tops(n, most=0):
+        """n more of the health that goes on top of the usual one, up to most; None = it goes away"""
+        if n is None:
+            n = min(extra_j[0], REINFORCE if player_faction[0] == REINFORCED else 0)
+        else:
+            n = max(extra_j[0], min(most, extra_j[0] + n))
+        if n != extra_j[0] and alive and not death[0]:
+            put_extra(int(n))
+
     def clock(others=False):
         """a time for what is told about this player: in their own game or in those of the others"""
         player_clock[0] += not others
@@ -603,7 +621,8 @@ def _session(conn, log, pu, h, S):
     h.yaw = lambda: pu.look
     h.wound = damage
     h.healing = healing
-    h.extra = lambda n: extra_j[0] < n and put_extra(n)
+    h.tops = tops
+    h.spends = spends
     h.announcer, h.medals = Announcer(send), Medals(send, uid_table)
     with S.k:
         ef = h.ef = S.effects(h, h)
@@ -646,22 +665,23 @@ def _session(conn, log, pu, h, S):
         """what the player has just thrown: it is confirmed and its effect begins where it lands"""
         for t in skills.throws(m):
             what = ef.thrown(t)
+            lobbed = None if what else ef.lobbed(t)
+            if what or lobbed:
+                log(f"[GAME] thrown: {what or lobbed}, lands at {[round(x, 1) for x in t['at']]} in {t['flight']:.1f} s")
+                send(547, skills.op547(t, index), "op547 confirms the throw")
             if what:
-                log(f"[GAME] thrown: {what}, lands at {[round(x, 1) for x in t['at']]} in {t['flight']:.1f} s")
-                b = skills.op547(t, index)
-                send(547, b, "op547 confirms the throw")
                 send(17, ammo_of(index(t["item"]), 0), "op17 ability spent")
-        n = hand[0] == AEGIS and skills.fired(m, AEGIS)
-        if n and n != shot_of[0]:
-            shot_of[0] = n
-            ef.shotgun()
 
-    shot_of = [None]
+    star_shot = [None]
 
     def follows(m):
         """what the script of an ability says while it runs"""
-        if m[:2] == b"\xc6\3":  # op454: the flamethrower starts or stops
-            ef.fire(skills.read_fire(m)[1])
+        if m[:2] == b"\xc6\3":  # op454: the trigger of the Purifier or of the one of the AEGIS
+            weapon, on = skills.read_fire(m)
+            if skills.hexa(weapon) == AEGIS:
+                on and ef.shotgun()
+            else:
+                ef.fire(on)
         elif m[:2] == b"\xe6\2":  # op358: a part of it ends
             ef.flashes(*skills.finished(m))
         elif m[:2] == b"\xef\2":  # op367: what it leaves on the map
@@ -677,7 +697,7 @@ def _session(conn, log, pu, h, S):
                 recharge(effects.EQUIP["hijack"], effects.COOLDOWN["hijack"] if good else effects.MISSED)
 
     def blow(u, d, what, weapon=None, at=None):
-        device = ef.touches(u, d, S.ap, at and weapon and (ef.paint.put(weapon)[0], at))
+        device = ef.touches(u, d, S.ap, at and weapon and (ef.paint.put(weapon)[0], at), what == "melee")
         device == 2 and charge.add("SkillDestroyed")
         if not device:
             rv.yours(u, d, weapon, what == "head", who=h, melee=what == "melee")
@@ -887,9 +907,9 @@ def _session(conn, log, pu, h, S):
             if player_weapon[1] and time.time() > player_weapon[1]:
                 player_weapon[1] = 0
                 send(437, player_weapon[2], "op437 ammo of the weapon picked up")
-            if REGENERATES and h.health < HEALTH and time.time() - hurt[0] > REGENERATES and time.time() >= hurt[1]:
+            if REGENERATES and h.health < HEALTH and time.time() - hurt[0] > REGENERATES and time.time() >= hurt[1] and not (ef.star or ef.festers()):
                 hurt[1] = time.time() + 0.2
-                healing(5)
+                healing(6)
             if REGENERATES and h.health >= HEALTH and extra_j[0] < REINFORCE and player_faction[0] == REINFORCED and time.time() - hurt[0] > REGENERATES + 2:
                 put_extra(REINFORCE)
             if pvp.stage != phase:
@@ -1019,6 +1039,11 @@ def _session(conn, log, pu, h, S):
                 ef.draws(drawn)
             hand[0] = drawn or hand[0]
             throws(m)
+            if ef.star:
+                fired = room.read_shot(m)
+                if fired and fired[0] == KILLSTAR and fired[3] != star_shot[0]:
+                    star_shot[0] = fired[3]
+                    ef.fires_star()
             if time.time() > noise[0] and room.read_shot(m) and h.pos():
                 noise[0] = time.time() + 0.5
                 rv.heard(h.team, h.pos())
@@ -1032,7 +1057,8 @@ def _session(conn, log, pu, h, S):
                 d = math.dist(p, q) if p and q else 0
                 if h.faction == passives.CLEANERS:
                     d /= passives.SHORTER
-                blow(u, attachments.damage(con, carries(con), d, head_bytes), "head" if head_bytes else "body", con, (room.read_shot(m) or [None] * 3)[2])
+                n = effects.STAR[0] if con == KILLSTAR else attachments.damage(con, carries(con), d, head_bytes)
+                blow(u, n, "head" if head_bytes else "body", con, (room.read_shot(m) or [None] * 3)[2])
                 rv.passives.lights(h, u, con)
             t = menus.faction(m)
             if t:
@@ -1104,9 +1130,13 @@ def _session(conn, log, pu, h, S):
                 ef.drop(falling[1].decode(), h.pos(), carries(falling[1].decode()))
                 col = None
             shot = launching(m)
+            saw = shot and shot[0] == SAW
+            if saw:
+                ef.saw(*shot[1:])
+                shot = col = None
             if shot:
                 ef.grenade_path(begun and begun[2])
-                ef.launch(*shot)
+                ef.launch(*shot, begun and begun[2])
                 again = GRENADE_COOLDOWN or h.faction == passives.DEDSEC and passives.PRINTS
                 grenade[1] = again and time.time() + again
                 send(17, ammo_of(grenade[0], 0), "op17 grenade spent")
@@ -1115,8 +1145,8 @@ def _session(conn, log, pu, h, S):
                 ef.shoot([col[1][0], col[1][1] + EYES, col[1][2]])
                 col = None
             refused = k and time.time() < ef.locked and U[1] in effects.DEF
-            what = "grenade" if shot else ef.field(begun) if begun else None
-            if k and not shot and not refused:
+            what = "saw" if saw else "grenade" if shot else ef.field(begun) if begun else None
+            if k and not (saw or shot or refused):
                 what = next((q for q in map(ef.use, dict.fromkeys(U[1:])) if q), None)  # second and third: definition and its parent
             log(f"[GAME] ability {U[1]} {U[2] if U[2] != U[1] else ''}: {what or 'no known effect'}")
             if col and not what:

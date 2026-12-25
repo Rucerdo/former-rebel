@@ -9,6 +9,7 @@ os.environ.update(FR_RIVALS="0", FR_ALLIES="0", FR_PREPARES="1", FR_MODE="domina
 from server import devices, effects, room, skills, tables
 from server import equipment as ER
 from server.equipment import SELF, uid_wire
+from server.game_server import AEGIS
 from server.proxy import rd_varint, varint
 from tests.pretend_player import R, f3, misread, put_in, zz
 
@@ -151,6 +152,32 @@ readies(a, "purifier")
 a.send_to(b"\xc6\3" + SELF + uid_wire(skills.object_of(E["purifier"])) + b"\1\0" + f3(0, 0, 1))
 time.sleep(0.2)
 assert A.ef.flames and A.ef.flames[2] and ta.is_alive(), R[-4:]
+fired = []
+A.ef.shotgun = lambda: fired.append(1)  # the one of the AEGIS says its shots in the same way
+for on in (b"\1", b"\0", b"\1"):
+    a.send_to(b"\xc6\3" + SELF + uid_wire(AEGIS) + on + b"\0" + f3(0, 0, 1))
+time.sleep(0.2)
+assert len(fired) == 2, fired
+
+# each saw starts a script that says where it leaves and where to
+s, x = uid_wire(tables.load("scripts")["skill_buzzsaw_trajectory"]), len(a.M)
+where = skills.landing((at[0], at[1] + 1.4, at[2]), (0, 0, 0), effects.SAW)
+a.send_to(b"\x28" + SELF + s + bytes(2) + uid_wire(name()) + bytes(2) + b"\1" + skills.text("SkillScriptDeployInfoDataType") + skills.text(where) + bytes(5))
+time.sleep(0.2)
+assert A.ef.before.get("a saw") and not A.ef.expected - {"hijack"} and ta.is_alive(), R[-4:]
+
+# the Killstar: every shot costs health, and each burst is answered once
+readies(a, "killstar")
+assert A.ef.star, R[-4:]
+health, x = A.health, len(a.M)
+for k in range(5):
+    t = b"\1\x0c" + varint(64 + k) + SELF + varint(7) + varint(9) + uid_wire(effects.KILLSTAR) + b"\0\1\x0a" + bytes([k]) + b"\x36\1\x81\x32"
+    for _ in range(2):  # and the game repeats them
+        a.order((0, 0, 0), t + f3(1, 2, 3) + b"\x9a\3" + f3(4, 5, 6) + b"\0\0" + bytes(60))
+time.sleep(0.2)
+assert A.health == health - 5 * effects.STAR[1] and since(a, x).count(42) == 1, (health, A.health, since(a, x), [m.hex() for o, m in a.M[x:] if o in (3, 42)])
+time.sleep(0.4)
+assert since(a, x).count(42) == 2
 print("the others fine")
 
 for c in (a, b):

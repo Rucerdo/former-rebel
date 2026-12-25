@@ -18,7 +18,12 @@ E.time = BT.time
 S = []
 n = [10]
 me = types.SimpleNamespace(v=40)
+topped = []  # health on top of the usual one
 P = types.SimpleNamespace(stage=11, falls=lambda team: 0)
+
+
+class Player(types.SimpleNamespace):
+    health = property(lambda self: me.v)
 
 
 def mount(*pos, ally=None):
@@ -41,13 +46,15 @@ def mount(*pos, ally=None):
     for b, p in zip(g.L, (*pos, ally)):
         b.create(p, 0)
         b.who = 8  # none with a passive that changes what hits them
-    J = types.SimpleNamespace(
+    J = Player(
         pos=lambda: (0, 0, 0),
         yaw=lambda: 0.0,
         lives=lambda: True,
         healing=lambda k: setattr(me, "v", min(100, me.v + k)),
-        extra=lambda k: setattr(me, "x", k),
+        tops=lambda n, most=0: topped.append(n),
+        spends=lambda n: setattr(me, "v", max(1, me.v - n)),
     )
+    topped.clear()
     k = [500]
     q = []
 
@@ -163,15 +170,19 @@ g.L[1].health = 20
 me.v = 40
 throw(ef, "biovida")
 run_for(ef, 8)
-assert me.v == 100 and me.x == 20 and g.L[1].health == 100, (me.v, g.L[1].health)
+assert me.v == 100 and g.L[1].health == 100 and not ef.C and not ef.boosts, (me.v, g.L[1].health)
+me.v = 10
 throw(ef, "biovida")
-run_for(ef, 1)
+run_for(ef, 1.3)
+assert 25 < me.v < 45 and "biovida" in ef.notices, me.v
 ef.brake(5)
-run_for(ef, 0.1)
-assert not ef.C  # a wound cuts it
+v = me.v
+run_for(ef, 1)
+assert me.v == v and not ef.boosts and "biovida" not in ef.notices  # a wound cuts it
+me.v = 40
 g, ef, q = mount((0, 0, 12))
 field(ef, "lockup")
-run_for(ef, 1.1)
+run_for(ef, 1.3)
 b = g.L[0]
 assert not b.stunned and b.human_time > T[0] + 18  # it moves and shoots, but without abilities
 b.stunned, b.last = T[0] + 1, 0
@@ -255,18 +266,21 @@ ef.launch(frag, (0, 1.5, 0), (0, -1, 0))
 run_for(ef, 4)
 assert H == [140], H
 assert [ef.shrapnel("frag", x) for x in (0, 0.75, 6)] == [140, 140, 35] and ef.shrapnel("landmine_p", 4) == 140
-g, ef, q = mount((0, 0, 9))
+g, ef, q = mount((0, 0, 40))
 ef.launch(landmine, (0, 1.5, 0), (0, 0.0, 1))
 run_for(ef, 4)
 p = ef.C and ef.C[0].pos
 print("mine at", p)
-g.L[0].pos = list(p or (0, 0, 0))
-run_for(ef, 1)
+g.L[0].pos = [p[0], 0, p[2] + 2]
+run_for(ef, 0.6)
+assert g.L[0].health == 100 and ef.C[0].hop  # it jumps before it explodes
+run_for(ef, 0.4)
 assert g.L[0].health == 0 and not ef.C
-g, ef, q = mount((0, 0, 14))
+g, ef, q = mount((0, 0, 14), (1, 0, 14))
+g.L[0].heading = math.pi
 ef.launch(blind_until, (0, 1.5, 0), (0, 0.1, 1))
 run_for(ef, 2)
-assert g.L[0].health == 100 and g.L[0].stunned > T[0]
+assert g.L[0].health == 100 and g.L[0].stunned > T[0] and g.L[1].stunned < T[0]  # only whoever looks at it
 X = []
 f = scripts.ScriptRunner(lambda o, b, t: (X.append((o, b)), o == 26 and n0.__setitem__(0, n0[0] + b[1])), lambda: n0[0], 2)
 f(scripts.EXPLOSION, (1, 2, 3))
@@ -375,7 +389,9 @@ run_for(ef, 0.5)
 ef.C[0].k.due = 0
 run_for(ef, 0.1)
 (u, x), *more = ef.targets({}).items()  # the wire of a rival
-assert not more and x["health"] == 1 and ef.targets({}, 1) == {} and ef.touches(u, 30, {}, (5, (1.0, 2.0, 3.0))) == 2
+assert not more and x["health"] == 1 and ef.targets({}, 1) == {}
+assert ef.touches(u, 30, {}, (5, (1.0, 2.0, 3.0))) == 1 and ef.C  # bullets go through it
+assert ef.touches(u, 30, {}, (5, (1.0, 2.0, 3.0)), True) == 2
 (b,) = {b for o, b in Q if o == 149}  # and everybody is told that it has been hit
 assert e.parse(149, b)[1:] == (True, 1, 0) and b.endswith(E.struct.pack("<3f", 1, 2, 3) + b"\1\0\0" + E.struct.pack("<f", 30))
 run_for(ef, 0.1)
@@ -475,7 +491,7 @@ for o, b in X:
         assert r[1] and r[2] == 1 and r[3] == 0, (o, r)
 g, ef, q = mount((0, 0, 10))
 C = []
-ef.object_uid = lambda n, p, m, o=None, gi=0, owner=None: C.append((n, o)) or (2, len(C))
+ef.object_uid = lambda n, p, m, o=None, gi=0, owner=None, **k: C.append((n, o)) or (2, len(C))
 F = []
 ef.ended = F.append
 g.L[0].blow(200, (0, 0, 0), BT.SELF)
@@ -485,7 +501,7 @@ assert F == [(2, 1)] and not ef.ground
 g, ef, q = mount((0, 0, 14))
 C.clear()
 G.clear()
-ef.object_uid = lambda n, p, m, o=None, gi=0, owner=None: C.append((n, round(m, 1))) or (2, 1)
+ef.object_uid = lambda n, p, m, o=None, gi=0, owner=None, **k: C.append((n, round(m, 1))) or (2, 1)
 ef.paint = lambda *a, **k: G.append(a)
 ef.launch(frag, (0, 1.5, 0), (0, 0.1, 1))
 run_for(ef, 3)
@@ -499,7 +515,7 @@ assert (
 )
 g, ef, q = mount((0, 0, 30))
 C = []
-ef.object_uid = lambda n, p, m, o=None, gi=0, owner=None: (2, 7)
+ef.object_uid = lambda n, p, m, o=None, gi=0, owner=None, **k: (2, 7)
 F = []
 ef.ended = F.append
 ef.drop(E.__dict__.get("x", "DD5C99645E55979300030891AEDA3051"), (1, 0, 0))
@@ -744,3 +760,171 @@ ef.draws("0" * 32)
 run_for(ef, 2)
 assert back == [("barrier", 0)] and throw(ef, "barrier", fuse=3000) is None
 print("the rest of the abilities fine")
+
+# --- as in the game: what was compared with its own scripts and sheets
+WALL = types.SimpleNamespace(
+    ground=lambda p, r=3: (0, (p[0], 0.0, p[2])),
+    walls=types.SimpleNamespace(hits=lambda a, b: [2] if b[2] > 20 else [], clear=lambda a, b: True),
+    shows=lambda a, b: True,
+    reaches=lambda a, b: True,
+    straight=lambda a, b: True,
+    route_to=lambda a, b: [a, b],
+)
+
+# the Saw Launcher: its saws go through people, once each, and come back from the walls weaker
+g, ef, q = mount((0, 0, 8), (0, 0, 12), (6, 0, 8))
+g.nav = WALL
+assert ef.use(D["saw"]) == "saw"
+ef.saw([0, 1.4, 0], (0, 0, 1))
+run_for(ef, 0.6)
+assert [b.health for b in g.L] == [0, 0, 100], [b.health for b in g.L]
+g, ef, q = mount((0, 0, 60))
+g.nav = WALL
+ef.saw([0, 1.4, 0], (0, 0, 1))
+run_for(ef, 1)
+c = ef.C[0]
+assert c.bounces == 1 and c.v[2] < 0 and c.pos[2] < 20
+run_for(ef, 10)
+assert not ef.C
+ef.impact(E.SAW, [0, 0, 60])  # the game may say it too: they are not counted twice
+assert g.L[0].health < 100  # but without saws under way it does count
+g, ef, q = mount((0, 0, 9))
+ef.bot_uses(g.L[0], "turret")
+run_for(ef, 0.1)
+g.L[0].pos = [30, 0, 30]
+ef.saw([0, 0.6, 0], (0, 0, 1))
+run_for(ef, 0.6)
+c = next(c for c in ef.C if c.what == "turret")
+assert c.health == E.HOLD["turret"] - E.CUTS[0], c.health
+
+# the Killstar: each burst has to be answered or the game puts it away; it is paid with health, and it heals when it stops
+g, ef, q, Q = seen((0, 0, 30))
+me.v = 100
+ef.latest = (2, 650)
+assert ef.use(D["killstar"]) == "killstar"
+for _ in range(10):
+    ef.fires_star()
+    run_for(ef, 0.06, 0.02)
+assert me.v == 80 and [b for o, b in Q if o == 42] == [skills.op42(2, 650, 32015)]
+run_for(ef, 0.5)
+assert [b for o, b in Q if o == 42][1:] == [skills.op42(2, 650, 32016)] and me.v == 80
+run_for(ef, 1)
+assert me.v == 100
+for _ in range(60):
+    ef.fires_star()
+assert me.v == 1 and "overheat" in ef.notices
+run_for(ef, 2.3)
+assert me.v == 1
+run_for(ef, 1)
+assert me.v > 20 and "overheat" not in ef.notices
+run_for(ef, 20)
+assert ef.star is None
+for o, b in {(o, b) for o, b in Q if o in (42, 45)}:
+    assert e.parse(o, b)[1:] == (True, 1, 0), (o, b.hex())
+
+# what the game says of a grenade counts: where it falls, when, and the fuse that it has left
+g, ef, q = mount((0, 0, 40))
+land = dict(id=1, path=b"p", fuse=2000, direction=(0, 0, 1), origin=(0, 1.5, 0), at=(0, 0, 26), flight=0.9)
+sticky = E.MODEL["sticky_grenade"]
+ef.launch(sticky, (0, 1.5, 0), (0, 0, 1), b"p")
+assert ef.lobbed(land) == "sticky_grenade" and ef.lobbed(land) is None
+run_for(ef, 1)
+assert math.dist(ef.C[0].pos, (0, 0, 26)) < 0.1
+run_for(ef, 1.7)
+assert ef.C
+run_for(ef, 0.3)
+assert not ef.C  # two seconds from where it sticks
+g, ef, q = mount((0, 0, 13))
+ef.launch(sticky, (0, 1.5, 0), (0, 0, 1), b"p")
+ef.lobbed(land)
+at, up = 0.0, ef.C[0]
+while not up.holds and at < 1:
+    run_for(ef, 0.02, 0.02)
+    at += 0.02
+    g.L[0].pos = [0, max(0, up.pos[1] - 1), 13]
+assert up.holds is g.L[0]
+g.L[0].pos = [5, 0, 5]  # and it goes with whoever carries it
+run_for(ef, 0.1)
+assert math.dist(up.pos, (5, 1, 5)) < 0.01
+run_for(ef, 2)
+assert g.L[0].health == 0
+g, ef, q = mount((0, 0, 40))
+ef.launch(E.MODEL["frag"], (0, 1.5, 0), (0, 0, 1), b"p")
+ef.lobbed(land | dict(fuse=0))
+me.wound = None
+run_for(ef, 0.1)
+assert not ef.C  # held for too long
+
+# an EMP ends what is under way, but not the Ultras; the Lockout ends those too, wherever they are
+for what, by_emp, by_lockout in (("intel", True, True), ("camouflage", True, True), ("medic", False, True), ("swarm", False, True), ("plating", True, True)):
+    for name, ends in (("jammed", by_emp), ("lockup", by_lockout)):
+        g, ef, q = mount((0, 0, 40))
+        ef.use(D[what])
+        field(ef, what) if what in skills.FIELD else throw(ef, what)
+        run_for(ef, 3)
+        assert any(c.what == what for c in ef.C), what
+        ef.lock(6, name)
+        run_for(ef, 0.1)
+        assert ends != any(c.what == what for c in ef.C), (what, name)
+        assert what != "camouflage" or not ef.invisible
+g, ef, q = mount((0, 0, 30))
+ef.bot_uses(g.L[0], "biovida")
+run_for(ef, 0.1)
+assert ef.boosts
+ef.jam((0, 0, 30), 10, 7.5)
+run_for(ef, 0.1)
+assert not ef.boosts and not ef.C
+
+# Medico Supremo: room for more health, only for whoever is inside
+g, ef, q = mount((0, 0, 40), ally=(1, 0, 1))
+me.v, g.L[1].health = 100, 10
+field(ef, "medic")
+ef.me.health > 0 and ef.brake(500)
+assert ef.brake(500) == 99  # nobody dies while they put it down
+run_for(ef, 3)
+assert g.L[1].health == 100 and topped.count(25) > 4 and None not in topped
+feet = [20, 0, 0]
+ef.me.pos = lambda: tuple(feet)
+run_for(ef, 0.5)
+assert topped[-1] is None
+
+# an ADS stops what is thrown too, but not through a wall
+for clear in (True, False):
+    g, ef, q = mount((0, 0, 40))
+    back = []
+    ef.recharge = lambda script, seconds: back.append(E.DEF[script])
+    ef.bot_uses(g.L[0], "defence")
+    c = ef.C[0]
+    c.pos = [0, 0, 6]
+    run_for(ef, 1)
+    g.nav = types.SimpleNamespace(**vars(WALL) | {"walls": types.SimpleNamespace(hits=lambda a, b: [] if clear else [2], clear=lambda a, b: clear)})
+    throw(ef, "cherry", 0, 0, 5)
+    run_for(ef, 0.25)
+    assert any(c.what == "cherry" for c in ef.C) != clear and back == (["cherry"] if clear else []), (clear, back, [c.what for c in ef.C])
+
+# the fire goes on for a while out of it, and does not let them heal
+g, ef, q = mount((0, 0, 5))
+ef.sets_fire(g.L[0], "purifier")
+run_for(ef, 6)
+assert 15 <= g.L[0].health <= 35, g.L[0].health
+ef.notice("burns", 1)
+assert ef.festers()
+run_for(ef, 1.2)
+assert not ef.festers()
+
+# a blast hurts the devices of the rivals
+g, ef, q = mount((0, 0, 9))
+ef.bot_uses(g.L[0], "turret")
+run_for(ef, 0.1)
+ef.blow_up(list(ef.C[0].pos), "frag")
+assert ef.C[0].health == E.HOLD["turret"] - 140
+
+# the bubble of the AEGIS and its shots, as a real match sent them
+bubble = bytes.fromhex(
+    "ef020201d49c85cae4a891a258e5fa9288e19b1becfe85b7ee94b4de9301fe080201d49c85cae4a891a258e5fa9288e19b1becfe85b7ee94b4de9301fe0803bc0298029c0203"
+    "04626f6f6c0566616c736504626f6f6c0566616c736505666c6f617401305b57a4c49afd8440768e4b440101d49c85cae4a891a258b8cec2baeda48f018282bbd9d6a0a1bc9301a2c19e9201"
+)
+assert skills.read_object(bubble)[1] == 575
+weapon, on = skills.read_fire(bytes.fromhex("c60301d49c85cae4a891a25886bbfff3aae0bd01ddc5acfbc5d4c0c5d6010100c8291fbf796747be0a3642bf"))
+assert skills.hexa(weapon) == NG.AEGIS and on
+print("as in the game")

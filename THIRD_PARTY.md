@@ -24,7 +24,8 @@
 - the smoke grenade;
 - the counter of rivals brought down without dying;
 - the scene of the best player at the end, its emojis, and the figures of each player in the summary;
-- the points for healing, for stopping damage and for breaking devices, and the hits on the bubble of the AEGIS.
+- the points for healing, for stopping damage and for breaking devices, and the hits on the bubble of the AEGIS;
+- details of the abilities, comparing theirs with ours: what the script of the mine, the flash grenade and the Killstar waits for, what an EMP ends, how fast the Lockout spreads, and some times and distances.
 
 What is here was written for this project, with the figures, scripts and places that each player's own copy of the game brings, and none of their code or data files is included. Thank you for sharing it.
 

@@ -13,7 +13,7 @@ from server.equipment import SELF
 from server.proxy import rd_varint
 from server.scoreboard import varint, zz
 
-THROW, WEAPON = 13, 12  # actions of the op2: something leaves the hand; the weapon in the hand is fired
+THROW = 13  # action of the op2: something leaves the hand
 MOST_POINTS = 64
 NOBODY = "0" * 32
 
@@ -39,12 +39,12 @@ class Deploy:
 DEPLOYS = {
     "camouflage": Deploy("skill_player_activecamo", 10, 30, shown=((0, 10), (1, 5), (2, 30))),
     "intel": Deploy("skill_player_skill011_deploy", 14.9, 40, shown=((0, 14.9), (2, 20), (3, 40), (4, 4)), pulse=(2662, 4)),
-    "biovida": Deploy("skill_player_skill005_deploy", 6, 20),
+    "biovida": Deploy("skill_player_skill005_deploy", 2, 20),
     "molotov": Deploy("skill_player_skill015_deploy", 5, 30, feet=True),
     "cherry": Deploy("skill_player_skill022_impact", 0.5, 20, place=9491),
     "remedy": Deploy("skill_player_gas_impact", 20, 30, node=2473, height=-0.5),
     "drone": Deploy("skill_player_skill018_deploy_v2", 30, 35, node=32612, height=2, feet=True, straight=True),
-    "landmine": Deploy("skill_player_skill019_impact_v3", 25, 30, delay=1, node=32068),
+    "landmine": Deploy("skill_player_skill019_impact_v3", None, 30, delay=1, node=32068),
     "spider": Deploy("skill_player_skill020_deploy", 30, 40, delay=0.2, node=22, child=True, waits=(2231, 3909)),
     "barrier": Deploy("skill_player_deployable_shield_cylinder", 10, 40, node=3343, straight=True),
     "defence": Deploy("skill_player_skill017_deploy", 30, 20, delay=0.35, node=45091),
@@ -98,6 +98,8 @@ STATUS = {  # what a person notices while it lasts -> (rule of the game, script 
     "punch": ("3AC9E53865FA6A390004E90FDE451392", "statuseffect_skill023"),
     "swarm": ("3AB3094D64E410F90004E5CFC20DCEFE", "statuseffect_ultra006"),
     "embers": ("271647AA620E07E3001178F136ACCFA2", "statuseffect_incendiary"),
+    "burns": ("346395BC5BF28EBF000389A271C1C1C5", "statuseffect_burn"),
+    "overheat": ("DC599D7566879C5A0002DB40DECAB223", "statuseffect_ultra009_lockout"),
     "near": ("271647AA608242910035A7D371611749", "statuseffect_proximityheal"),
     "smoke": ("56F094C865F339770004A46792FF965E", None),
 }
@@ -214,26 +216,6 @@ def throws(m):
     return found
 
 
-def fired(m, weapon):
-    """number of the action 12 in which that weapon is fired, or None"""
-    k = m.find(SELF + SELF)
-    while k > 1:
-        for n in (2, 3, 4):
-            try:
-                r = Reader(m, k - n)
-                if r.byte() == WEAPON:
-                    count = r.number()
-                    if r.p == k:
-                        r.p += 2 * len(SELF)
-                        r.uid()
-                        if hexa(r.uid()) == weapon:
-                            return count
-            except (IndexError, TypeError, ValueError):
-                pass
-        k = m.find(SELF + SELF, k + 1)
-    return None
-
-
 def read_start(m):
     """op40 with arguments: the game starts a script by itself. (UIDs of the script, its parent, this execution and the parent again; the rest as it came) or None"""
     try:
@@ -266,7 +248,7 @@ def read_targets(m):
 
 
 def read_fire(m):
-    """op454: a flamethrower starts or stops. (model of the weapon instance as written, on)"""
+    """op454: the trigger of a weapon that hits everything in front of it: the Purifier and the one of the AEGIS. (its model as it is written, on)"""
     r = Reader(m)
     r.number(), r.uid()
     return r.uid(), r.flag()
@@ -281,7 +263,8 @@ def read_object(m):
     for _ in range(min(r.number(), MOST_POINTS)):
         r.signed()
     for _ in range(2 * min(r.number(), MOST_POINTS)):
-        r.p += r.number()
+        n = r.number()
+        r.p += n
     if r.flag():  # it goes with its owner
         r.floats(), r.signed(), r.uid()
     else:

@@ -24,9 +24,9 @@ NULL = "#" + "0" * 32
 # and the health that the object has, if it can be broken
 OBJECTS = {
     "player_weapon_gadget_frag_impact": (0x935338A2, 7699),
-    "player_weapon_gadget_sticky_impact": (0x935338A2, 7770),
-    "player_weapon_gadget_emp_impact": (0x935338A2, 8248),
-    "player_weapon_gadget_flashbang_impact": (0x935338A2, 8881),
+    "player_weapon_gadget_sticky_impact": (0x935338A2, 8881),
+    "player_weapon_gadget_emp_impact": (0x935338A2, 7770),
+    "player_weapon_gadget_flashbang_impact": (0x935338A2, 8248),
     "player_weapon_gadget_smoke_impact": (0x895F06FA, 7887),
     "player_weapon_gadget_proximity_mine_impact": (0xB0DED603, 10007),
     "skill_ultimate_tankshield_deploy": (0x1247A0A2, 575, 1500),
@@ -41,19 +41,19 @@ def op401(i):
     return b"\3" + varint(1 << 13) + b"\1" + varint(i) + b"\0"
 
 
-def source_of(p, obj=None, yaw=0.0, fuse=0):
+def source_of(p, obj=None, yaw=0.0, fuse=0, timed_out=False):
     c, n = math.cos(yaw), math.sin(yaw)
     m = "{ %.6g 0 %.6g %.6g, 0 1 0 %.6g, %.6g 0 %.6g %.6g, 0 0 0 1, }" % (c, n, p[0], p[1], -n, c, p[2])
     return (
         "{ BodyPartUID = %s, HitEntity = %s, HitEntityTransform = %s, HitSurfaceNormal = 0 1 0, ThrowId = 1, TimeLeftMS = %d, TrajectoryDirectionOnEnd = 0 0 1, Transform = %s, "
-        'Type = "Ballistic", WeaponItemTypeUID = %s, myDeploymentTimestamp = l0, myFireEventIndex = 0, myInitialOrientation = 0 0 0, myOvercooked = false, myTimedOut = false, }'
-        % (NULL, NULL, m, fuse, m, "#" + obj if obj else NULL)
+        'Type = "Ballistic", WeaponItemTypeUID = %s, myDeploymentTimestamp = l0, myFireEventIndex = 0, myInitialOrientation = 0 0 0, myOvercooked = false, myTimedOut = %s, }'
+        % (NULL, NULL, m, fuse, m, "#" + obj if obj else NULL, str(timed_out).lower())
     ).encode()
 
 
-def op40(owner, script, execution, p, obj=None, yaw=0.0, fuse=0, root_dir=0):
+def op40(owner, script, execution, p, obj=None, yaw=0.0, fuse=0, root_dir=0, timed_out=False):
     """root = index of the script that launches it (root and parent): without it some come out halfway"""
-    t = source_of(p, obj, yaw, fuse)
+    t = source_of(p, obj, yaw, fuse, timed_out)
     return (
         varint(owner)
         + varint(script)
@@ -108,8 +108,8 @@ class ScriptRunner:
     def owner_of(self, d, q):
         return self.h.i if self.h and q and q is not self.h and d == self.owner else d
 
-    def object_uid(self, title, p, fuse, obj=None, yaw=0.0, owner=None, stuck=False):
-        """script that leaves something on the map. stuck = moves with the owner (parent in the position field). fuse = seconds until it explodes. Returns what end() needs"""
+    def object_uid(self, title, p, fuse, obj=None, yaw=0.0, owner=None, stuck=False, now=False):
+        """script that leaves something on the map. stuck = moves with the owner (parent in the position field). fuse = seconds until it explodes; now = it does as soon as it touches something. Returns what end() needs"""
         u = self.G.get(title)
         if not u:
             return None
@@ -119,7 +119,7 @@ class ScriptRunner:
         stop(
             self.send,
             40,
-            lambda q: op40(self.owner_of(d, q), s, k, p, obj, yaw, int(fuse * 1000)),
+            lambda q: op40(self.owner_of(d, q), s, k, p, obj, yaw, int(fuse * 1000), timed_out=now),
             f"op40 script {title} at {[round(v, 1) for v in p]}",
         )
         return d, k, self.leaves(title, execution, k, d, p, yaw, stuck)
@@ -190,6 +190,13 @@ class ScriptRunner:
         self.tell(40, r, lambda w: varint(w) + varint(s) + varint(root) + varint(i) + varint(root) + rest, f"op40 script {title}")
         return r
 
+    def alone(self, title):
+        """a script without arguments that only its owner sees"""
+        s, i = self.put(self.G[title], new_name())
+        r = Run(title, self.owner, i, i)
+        stop(self.send, 40, lambda q: varint(self.owner) + varint(s) + b"\0" + varint(i) + bytes(7) if q is self.h else None, f"op40 script {title}")
+        return r
+
     def goes_on(self, title, start):
         """a script that the game of its owner has already started: everybody else starts it now, and it keeps going there. start = skills.read_start"""
         s, p, i, q = self.put(*start[:4])
@@ -241,6 +248,14 @@ class ScriptRunner:
     def object_of(self, r, title, p, yaw=0.0):
         """the object that a script under way asks for"""
         return self.leaves(title, r.name if r.asks == r.i else skills.child(r.name), r.asks, r.who, p, yaw)
+
+    def answers(self, h, nodes):
+        """what a script of object_uid waits for"""
+        h and self.go(Run("impact", h[0], h[1], h[1]), nodes)
+
+    def tells(self, h, values):
+        """and its variables"""
+        h and self.variables(Run("impact", h[0], h[1], h[1]), values)
 
     def ended(self, h):
         """ends the script: the object goes away without exploding"""

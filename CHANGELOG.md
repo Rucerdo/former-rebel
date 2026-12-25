@@ -31,6 +31,13 @@ Checked without the game only: tell us about anything that goes wrong.
 - Each one does what it should. Among others: the Firebomb sets fire to the ground around you, the Cherry Bomb disorients, the Spiderbot leaves whoever is near without abilities, the turret stays until it is broken, and Digital Ghillie Suit, Intel Suit, BioVida Boost, El Remedio, barriers, wires and mines have their real reach and duration.
 - Hijack takes the device of a rival you aim at and makes it yours. If there is none, it comes back sooner.
 - Ultras: the Purifier burns, the shotgun and the bubble of the AEGIS work, the Flash Shield blinds whoever is in front, the Apple of Eden takes you to the rival you aim at, and Lockout leaves the rivals without abilities.
+- **The abilities, compared one by one with the scripts and the sheets of the game:**
+  - Grenades fall where the game says, and count their time from there. The sticky one stays on whoever it hits. The mine takes two seconds to work, jumps before it explodes, and goes away if its owner dies. The flash hardly blinds whoever looks elsewhere. Blasts also hurt the devices of the rivals.
+  - An EMP ends the abilities that are under way, and the Lockout the Ultras too. The Lockout spreads from whoever uses it.
+  - BioVida Boost heals those near when it is used, wherever they go, until they are hit. Medico Supremo gives more health than usual to those inside, and nobody dies while they put it down.
+  - The Killstar keeps firing: before, the game put it away after five seconds. It takes 120 with each shot, is paid with health and heals when it stops. The Saw Launcher works: its saws go through people and bounce, weaker each time.
+  - The bubble of the AEGIS is no longer there twice, and its shotgun fires when you fire. The Intel Suit warns whoever it detects. The defence stops abilities in the air too, but not through walls. Bullets do not break the Shock Wire: blows, blasts and EMPs do.
+  - Fire goes on burning for a while, is seen on the screen, and nobody heals by themselves meanwhile. Healing by yourself starts after 4 seconds, and is faster.
 - An ability comes back counting from when its effect ends, and one that you ready and put away is not lost.
 
 Thanks to the **BattleCat** team: playing on their server we saw that the passives, the minimap, the smoke grenade, the counter, the final scene and those points were missing here. More in [THIRD_PARTY.md](THIRD_PARTY.md).

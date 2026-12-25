@@ -169,11 +169,11 @@ def op15(i, n, script, seconds):
 
 # --- aiming, as the aim profile of each one says in the files of the game
 SWINGS = {  # most degrees per second; how much of that it gains in a second, and how much it loses when it has to stop or turn back; seconds to recognise somebody new
-    "turret": (720, 360, 720, 0.3),
+    "turret": (720, 360, 720, 0.25),
     "drone": (1440, 1080, 1440, 0),
 }
 OPENS = {"turret": (1.8, 2), "drone": (0, 0)}  # degrees its bullets open, from the least to the most
-WINDOW = 4  # degrees to each side of somebody at which it already fires
+WINDOW = {"turret": 8, "drone": 22.5}  # degrees to each side of somebody at which it already fires
 
 
 def angle(a, b):
@@ -212,7 +212,7 @@ class Barrel:
         return abs(off - turned)
 
     def fires(self, off, t):
-        return self.who is not None and t >= self.knows and off <= WINDOW
+        return self.who is not None and t >= self.knows and off <= WINDOW[self.what]
 
     def reaches(self, d):
         """whether one bullet hits the body of somebody d metres away"""
