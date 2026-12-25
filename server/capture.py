@@ -155,6 +155,7 @@ class Capture:
     LATER = 2  # times faster once it has been taken for the first time
     EACH_ONE, MOST = 0.25, 6  # what each soldier beyond the first adds, and how many count
     RESPAWN = 1.8  # least seconds dead
+    KILLS = False  # whether they give points
     arena = None  # sheet of the map in maps.json, and its points to return to the match in this mode (modes.py sets both)
     returns = ()
     phase = 0
@@ -197,6 +198,10 @@ class Capture:
         i, L = self.edges[z["pos"]], edge(z)
         parts = [(i + k, L[k : k + PER_MESSAGE]) for k in range(0, len(L), PER_MESSAGE)]
         return [(43, op43_props(i, part), f"op43 edge of the zone, {len(part)} pieces") for i, part in parts]
+
+    def objects(self):
+        """[(op, message, text)] that show what there is on the map to whoever has just arrived"""
+        return [m for z in self.Z for m in self.drawing(z)] + [self.ties()]
 
     def ties(self):
         pairs = [(self.edges[z["pos"]] + k, z["i"] + 1) for z in self.Z for k in range(len(edge(z)))]
@@ -246,6 +251,12 @@ class Capture:
         k = max(range(len(self.returns)), key=worth)
         self.used[k] = t
         return self.returns[k]
+
+    def falls(self, who, team, pos):
+        """somebody of that team has died there"""
+
+    def wants(self, pos, team):
+        """where a bot would go from there before anything else, or None"""
 
     def repeats(self):
         """for whoever arrives halfway through the match"""

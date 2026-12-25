@@ -10,7 +10,13 @@ from server.match_state import varint, zz
 from server.proxy import rd_varint
 
 SECONDS = os.environ.get("FR_ULTRA")
-NAMES = {"domination": "Domination", "occupy": "GameMode_101", "zonecontrol": "Control2"}  # our modes, as the rules of the game call them
+NAMES = {
+    "domination": "Domination",
+    "occupy": "GameMode_101",
+    "zonecontrol": "Control2",
+    "deathmatch": "TeamDeathmatch",
+    "hotshot": "GameMode_012",
+}  # our modes, as the rules of the game call them
 QUIET = 12  # seconds without telling the charge after using one that is not held in the hand
 LASTS = 45  # seconds until its new copy: the longest one lasts 40
 AFTER = 3  # the same after putting away one that is held

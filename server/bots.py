@@ -24,6 +24,7 @@ from server.scoreboard import DEAD, bot_account
 
 FAC = tables.load("factions")
 ANNOUNCER = "D45163A662BA18210002E450E3658540"
+AGENT = 2  # everybody sees their own character at this position of the table
 # characters of each faction in the order of the catalogue: name shown by the game and basic outfit
 CHARACTERS = {int(f): [c for c in d["characters"] if c["outfit"]] for f, d in FAC.items()}
 CLOTHING = {f: [c["outfit"] for c in L] for f, L in CHARACTERS.items() if L}
@@ -335,7 +336,8 @@ class Bot:
         self.health = 100
         self.touched = {}
         self.stunned = 0
-        # without seeing, shooting or walking until that time (abilities)
+        # without seeing, shooting or walking until that time (abilities); slowed: walks with difficulty
+        self.slowed = 0
         self.pos = list(pos)
         self.firm, self.air = None, False  # the last place where it stood on the ground; halfway up or down a jump
         self.heading, self.pitch = yaw, 0.0
@@ -397,14 +399,22 @@ class Bot:
         """where to go: where an enemy was last seen (or where the shot came from), a zone that is not theirs or is being taken, or on patrol"""
         t = time.time()
         g = self.g
+        first = g.zones.wants(self.pos, self.team)
+        if first and not self.hunt:
+            return list(first)
         Z = [z for z in g.zones.Z if not z.get("locked")] or g.zones.Z[:1]
         busy = self.zone and self.team != self.zone[0]["owner"] and inside(self.zone[0], self.pos)  # taking it comes first
         if self.hunt and not busy and t < self.hunt[1] and math.dist(self.hunt[0], self.pos) > 2:
             return self.hunt[0]
         if not busy or self.hunt and t > self.hunt[1]:
             self.hunt = None
-        if not Z:
-            return None
+        if not Z:  # a mode without zones: it looks for the others
+            if not self.patrol or t > self.patrol[1] or math.dist(self.patrol[0], self.pos) < 2:
+                E = [e[1] for e in g.enemies(self)]
+                q = min(random.sample(E, min(2, len(E))), key=lambda p: math.dist(p, self.pos)) if E else None
+                n = g.nav
+                self.patrol = ((n and q and n.random_point(q, 18)) or q or list(self.pos), t + random.uniform(8, 14), None)
+            return self.patrol[0]
         F = [z for z in Z if z["owner"] != self.team or self.threatened(z)]
         if self.keeps(Z, F):
             F = [z for z in F if z["owner"] == self.team]
@@ -544,7 +554,7 @@ class Bot:
             wanted = bot_moves.SPRINT
         else:
             wanted = bot_moves.RUN
-        remains = m.pace(wanted * SPEED if q else 0, dt)
+        remains = m.pace(wanted * SPEED * (0.4 if t < self.slowed else 1) if q else 0, dt)
         done, before = 0.0, self.pos
         while self.route and remains > 1e-4:  # no > 0: the rest can end up as a tiny number and never finish
             q = self.route[0]
@@ -760,6 +770,9 @@ class Bots:
     def place(self, zones, nav):
         self.zones, self.nav = zones, nav
         zones.on_taking = self.take
+        zones.living = lambda: [(b.u, b.team, b.pos) for b in self.L if b.alive()] + [(h.u, h.team, p) for h in self.H if h.lives() for p in [h.pos()] if p]
+        zones.index = lambda u, q: AGENT if q and q.u == u else next((x.i for x in (*self.L, *self.H) if x.u == u), None)
+        zones.picks = lambda u, points: self.scoreboard and self.scoreboard.add_up(u, points=points)
         zones.people = lambda e: [b.pos for b in self.L if b.team == e and b.alive()] + (
             [p for h in self.H if h.team == e and h.lives() for p in [h.pos()] if p] if self.room else []
         )
@@ -880,6 +893,7 @@ class Bots:
         if v:
             v.streak = 0
         where = x.pos if x else v and v.pos()
+        self.zones.falls(dies, (x or v).team if x or v else 0, where)
         touched = x.touched if x else v.touched if v else {}
         title = x.title if x else v.title if v else ""
         for h in self.H:
@@ -928,7 +942,7 @@ class Bots:
     def falls(self, x, q):  # a bot kills another
         self.note_down(q.u, x.u, x)
         if self.pvp:
-            self.pvp.kill() if x.team else self.pvp.dies()
+            self.pvp.falls(x.team)
 
     def take(self, team, inside):  # the team keeps a zone: it counts for those inside
         if not self.scoreboard:
@@ -961,7 +975,7 @@ class Bots:
             if x.blow(d, k.pos(), k.u):
                 self.note_down(k.u, x.u, x)
                 if self.pvp:
-                    self.pvp.kill() if x.team else self.pvp.dies()
+                    self.pvp.falls(x.team)
         elif v.lives():
             v.attacker = k.pos()
             v.touched[k.u] = time.time()

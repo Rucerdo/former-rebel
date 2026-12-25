@@ -15,13 +15,13 @@ E.time = BT.time
 S = []
 n = [10]
 me = types.SimpleNamespace(v=40)
-P = types.SimpleNamespace(stage=11, kill=lambda: 0, dies=lambda: 0)
+P = types.SimpleNamespace(stage=11, falls=lambda team: 0)
 
 
 def mount(*pos, ally=None):
     """bots at those positions, without a mesh"""
     S.clear()
-    Z = types.SimpleNamespace(Z=[], arena=None)
+    Z = types.SimpleNamespace(falls=lambda *a: None, Z=[], arena=None)
     g = BT.Bots(
         lambda o, b, q=None: S.append((o, b)),
         lambda: n[0],
@@ -67,16 +67,18 @@ assert ef.use(D["drone"]) == "drone"
 run_for(ef, 1)
 assert ef.C and ef.C[0].i == 501 and ef.C[0].pos[2] > 3
 run_for(ef, 20)
-assert g.L[0].health == 0 and q == [501] and not ef.C
+assert g.L[0].health == 0
+run_for(ef, 13)
+assert q == [501] and not ef.C  # it lasts 30 s
 g, ef, q = mount((6, 0, 6), (40, 0, 0))
 ef.use(D["landmine"])
 run_for(ef, 7)
-assert g.L[0].health == 30 and g.L[1].health == 100 and q == [501], (g.L[0].health, q)
+assert g.L[0].health == 0 and g.L[1].health == 100 and q == [501], (g.L[0].health, q)
 g, ef, q = mount((5, 0, 9))
 ef.use(D["swarm"], "2705146762B0FA620002BD559797469A", ((0, 0, 0), 0))
 run_for(ef, 6)
 assert g.L[0].health == 0
-run_for(ef, 12)
+run_for(ef, 18)
 assert len(q) == 3
 g, ef, q = mount((1, 0, 12), (20, 0, 12))
 ef.use(D["incendiary"])
@@ -107,32 +109,44 @@ ef.use(D["camouflage"])
 run_for(ef, 1)
 b.look(T[0])
 assert not b.seen
-run_for(ef, 9)
+run_for(ef, 10)
 b.look(T[0])
 assert b.seen
 g, ef, q = mount((0, 0, 30), ally=(2, 0, 0))
 g.L[1].health = 20
 me.v = 40
 ef.use(D["biovida"])
-run_for(ef, 7)
+run_for(ef, 8)
 assert me.v == 100 and me.x == 20 and g.L[1].health == 100, (me.v, g.L[1].health)
 g, ef, q = mount((0, 0, 12))
 ef.use(D["lockup"])
 run_for(ef, 1)
 b = g.L[0]
-assert b.stunned > T[0]
-b.last = 0
+assert not b.stunned and b.human_time > T[0] + 18  # it moves and shoots, but without abilities
+b.stunned, b.last = T[0] + 1, 0
 b.turn()
 assert not b.walks and not b.seen
+g, ef, q = mount((0, 0, 9))  # the device of a rival in the middle of an EMP
+ef.bot_uses(g.L[0], "turret")
+ef.jam((0, 0, 9), 10, 7.5)
+assert ef.C[0].jammed > T[0]
+ef.jam((0, 0, 9), 10, 7.5, damage=600)
+run_for(ef, 1)
+assert not ef.C
 g, ef, q = mount((0, 0, 8))
 assert ef.use("x", "657B1595593EA9AC000034C46FE37752", ((0, 0, 0), 0.0)) == "turret"
-run_for(ef, 29)
-assert g.L[0].health == 0 and len(q) == 1
+run_for(ef, 30)
+assert g.L[0].health == 0
+run_for(ef, 65)
+assert len(q) == 1
 g, ef, q = mount((0, 0, 3))
-ef.use(D["wire"])
+for _ in range(5):  # three at most
+    ef.use(D["wire"])
+    run_for(ef, 3)
+assert sum(c.what == "wire" for c in ef.C) == E.WIRES and g.L[0].health < 100 and g.L[0].slowed
 ef.use(D["aegis"])
 run_for(ef, 2)
-assert g.L[0].health < 100 and ef.brake(12) == 3
+assert ef.brake(12) == 3
 ef.outside()
 assert ef.brake(12) == 12 and not ef.C
 assert ef.use("1D1DB086611309B6000323CACACCBA1B") is None
@@ -162,20 +176,21 @@ H = []
 ef.me.wound = H.append
 frag, adh, _, blind_until, landmine = E.GRENADE
 ef.launch(frag, (0, 1.5, 0), (0, 0.25, 0.97))
-run_for(ef, 1)
+run_for(ef, 3.4)
 assert not G
-run_for(ef, 1.5)
+run_for(ef, 0.3)
 z = G[0][1][2]
 print("frag lands at %.1f m" % z)
 assert G[0][0] == scripts.EXPLOSION and 8 < z < 30 and not ef.C and not H
 g, ef, q = mount((0, 0, z))
 ef.launch(frag, (0, 1.5, 0), (0, 0.25, 0.97))
-run_for(ef, 3)
+run_for(ef, 4)
 assert g.L[0].health == 0
 ef.me.wound = H.append
 ef.launch(frag, (0, 1.5, 0), (0, -1, 0))
-run_for(ef, 3)
-assert H == [120], H
+run_for(ef, 4)
+assert H == [140], H
+assert [ef.shrapnel("frag", x) for x in (0, 0.75, 6)] == [140, 140, 35] and ef.shrapnel("landmine_p", 4) == 140
 g, ef, q = mount((0, 0, 9))
 ef.launch(landmine, (0, 1.5, 0), (0, 0.0, 1))
 run_for(ef, 4)
@@ -207,12 +222,12 @@ b.bomb = 0
 b.heading = math.pi
 assert g.grenade == ef.roll
 ef.roll(b, (0, 0, 0))
-run_for(ef, 3)
+run_for(ef, 4.5)
 print("the bot's takes from you", H)
 assert H and H[0] > 50 and b.health == 100 and b.con is None and len(q) == 1
 g, ef, q = mount((0, 0, 12), ally=(3, 0, 0))
 ef.roll(g.L[1], (0, 0, 12))
-run_for(ef, 3)
+run_for(ef, 4.5)
 print("the teammate's leaves the rival at", g.L[0].health)
 assert g.L[0].health < 60
 m385 = bytes.fromhex(
@@ -234,13 +249,13 @@ ef.shoot([0, 1.5, 0])
 run_for(ef, 2)
 print("m79 leaves the rival at", g.L[0].health)
 assert not ef.C
-g, ef, q = mount((0, 0, 20), (0, 0, 80))
+g, ef, q = mount((0, 0, 18), (0, 0, 80))
 G.clear()
 ef.paint = lambda a, p, d=None, o=None, r=None: G.append((a, d))
 ef.use(D["intel"])
-run_for(ef, 12)
+run_for(ef, 16)
 print(len(G), "marks")
-assert len(G) == 3 and G[0][0] == scripts.MARK and not ef.C
+assert len(G) == 4 and G[0][0] == scripts.MARK and not ef.C
 # original objects: well-formed op43, op37, and the dead player's weapon on the ground
 
 X = []
@@ -381,9 +396,9 @@ run_for(ef, 5)
 assert g.L[0].health > 60 or math.dist(ef.C[0].pos, g.L[0].pos) < 5
 g, ef, H = attacking("landmine", (0, 0, 13), s=0.2)
 U = {ef.C[0].i: "X" * 32}
-assert ef.targets(U) == {"X" * 32: dict(i=ef.C[0].i, health=40)}
+assert ef.targets(U) == {"X" * 32: dict(i=ef.C[0].i, health=5)}
 assert not ef.touches("Y" * 32, 50, U)
-assert [ef.touches("X" * 32, 25, U) for _ in range(3)] == [1, 2, 1]
+assert [ef.touches("X" * 32, 25, U) for _ in range(3)] == [2, 1, 1]
 run_for(ef, 1)
 assert not H and not ef.C
 g, ef, q = mount((0, 0, 12))
@@ -398,5 +413,5 @@ b.think = 0
 for _ in range(60):
     T[0] += 0.05
     b.turn()
-assert any(c.what == "molotov" for c in ef.C) and b.human_time > T[0]
+assert any(c.what == "fire" and c.of == "molotov" for c in ef.C) and b.human_time > T[0]
 print("bot abilities fine")

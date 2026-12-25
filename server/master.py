@@ -120,6 +120,7 @@ def make_server(host, port, L=None, says=print):
             except ValueError:
                 n = -1
             if self.path != "/pulse" or not 0 < n <= MAXIMUM:
+                self.rfile.read(max(0, min(n, 1 << 16)))  # closing with something unread cuts the connection before the answer arrives
                 return self.grant(400, {})
             try:
                 d = json.loads(self.rfile.read(n))

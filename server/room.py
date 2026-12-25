@@ -18,7 +18,7 @@ import types
 
 import paths
 from server import admin, attachments, equipment, modes, tables, weapons
-from server.bots import ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op32, op153, shot, zz
+from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op32, op153, shot, zz
 from server.effects import Effects
 from server.match_state import PREPARES, Match
 from server.navigation import NavMesh
@@ -29,7 +29,6 @@ from server.scripts import ScriptRunner
 RIVALS, ALLIES = int(os.environ.get("FR_RIVALS", "3")), int(os.environ.get("FR_ALLIES", "2"))  # size of the teams: yours is ALLIES + 1; bots fill the gaps
 TOGETHER = os.environ.get("FR_TEAMS", "share_out") == "together"  # all the players against the bots; otherwise they are shared out between both teams
 BOTS_DELAY = float(os.environ.get("FR_BOTS_DELAY", "13"))  # seconds from your spawn until the bots come out
-AGENT = 2
 PERSONAL = "5844454649414E54"
 SELF = varint(1) + varint(int(PERSONAL, 16))  # one's own character: index, high half of the UID and inline UID
 MAX_QUEUE = 30000  # unsent messages: that game cannot be followed any more
@@ -322,7 +321,7 @@ class Room:
         self.uid_table = lambda: self.n
         self.mode, self.arena = modes.chosen()
         self.pvp = Match(self.send)
-        self.zones = modes.create(self.mode, self.arena, self.send, self.uid_table, self.pvp, lambda: None)
+        self.zones = self.of_mode()
         self.scoreboard = Scoreboard(self.send, self.uid_table)
         self.pvp.order = self.scoreboard.order
         self.pvp.goes_on = self.rotate
@@ -462,7 +461,7 @@ class Room:
             else:
                 self.pvp.repeats()
                 self.zones.repeats()
-                for op, m, _ in [m for z in self.zones.Z for m in self.zones.drawing(z)] + [self.zones.ties()]:
+                for op, m, _ in self.zones.objects():
                     h.send_out(op, m)
             self.scoreboard.join_up(h.u, h.i, h.title, h.team, h.account)
             for u in self.scoreboard.J:
@@ -543,6 +542,12 @@ class Room:
             self.change(*n)
         return bool(n)
 
+    def of_mode(self):
+        """the zones, or whatever the mode being played has instead"""
+        z = modes.create(self.mode, self.arena, self.send, self.uid_table, self.pvp, lambda: None)
+        z.paint = ScriptRunner(self.send, self.uid_table, AGENT)
+        return z
+
     def change(self, mode, arena):
         """another mode or map. Those of the same world, without reloading; for another one everybody has to join again, which their launcher does by itself"""
         modes.store(mode, arena)
@@ -561,7 +566,7 @@ class Room:
         op267 = dict(tables.entry_messages())[267]
         self.send(26, modes.op26_mode(mode, arena), "op26 mode and map")
         self.send(267, modes.op267(i, op267, mode), f"op267 {mode} on {arena}")
-        self.zones = modes.create(mode, arena, self.send, self.uid_table, self.pvp, lambda: None)
+        self.zones = self.of_mode()
         self.send(335, modes.op335(arena), f"op335 ledges to climb on {arena}")
         self.rv.place(self.zones, mesh_nav(arena))
         self.pvp.begins()

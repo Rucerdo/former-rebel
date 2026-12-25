@@ -38,7 +38,7 @@ Without a file it uses `state/server.json`, created the first time:
 |---|---|
 | `title`, `password` | Name and password (empty: none) |
 | `listen` | Address it listens on: `127.0.0.2` only this computer, `0.0.0.0` the whole network |
-| `mode`, `arena` | `domination`, `occupy` or `zonecontrol`; the short name of the map (below) |
+| `mode`, `arena` | `domination`, `occupy`, `zonecontrol`, `deathmatch` or `hotshot`; the short name of the map (below) |
 | `rotation` | `[["domination", "zoo"], …]`; empty repeats the same map |
 | `minutes`, `limit`, `warmup` | Duration and points (`null`: those of the mode); seconds of warm-up |
 | `seats`, `teams` | Players at once (up to 12); `share_out` or `together` against the bots |
@@ -51,7 +51,7 @@ Without a file it uses `state/server.json`, created the first time:
 - `arena`, `attica`, `dumbo`, `echelon`, `emporium`, `liberty`, `mayday`, `nudleplex`, `pueblito`, `showtime`, `clubhouse`, `rockefeller`, `waterfront`, `airspace`, `mykonos`, `barrio`
 - `westend`, `forest`, `killstar`, `razia`, `skellcity`, `carlyle`, `skellcomplex`, `esperanza`, `himalaya`
 
-Zone Control is only played on `midway`, `daytona`, `zoo`, `times`, `foundry`, `signal`, `jorvik`, `skellcomplex`, `esperanza` and `himalaya`.
+Zone Control is only played on `midway`, `daytona`, `zoo`, `times`, `foundry`, `signal`, `jorvik`, `skellcomplex`, `esperanza` and `himalaya`; Team Deathmatch and Hot Shot, on all the others.
 
 ## Master server
 

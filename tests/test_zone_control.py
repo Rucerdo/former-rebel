@@ -51,7 +51,7 @@ def en(k):
 
 a = c.spawn_point()
 assert 1640 < a[0] < 1680, a
-p.kill()
+p.falls(1)
 assert p.points == [0, 0]  # kills give no points
 me[0] = en("C")
 run_for(10)

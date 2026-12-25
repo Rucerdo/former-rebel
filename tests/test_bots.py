@@ -24,8 +24,7 @@ for k, m in MP.items():
     M = NavMesh(k)
     jumps = [(p, q) for i, L in M.J.items() for _, p, q in L]
     P = types.SimpleNamespace(stage=10, b=[0, 0])
-    P.kill = lambda: P.b.__setitem__(0, P.b[0] + 1)
-    P.dies = lambda: P.b.__setitem__(1, P.b[1] + 1)
+    P.falls = lambda team: P.b.__setitem__(1 - team, P.b[1 - team] + 1)
     n = [100]
     me = [None]
     D = []

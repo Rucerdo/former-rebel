@@ -131,8 +131,8 @@ class ScriptRunner:
         while self.waiting and self.waiting[0][0] <= time.time():
             stop(self.send, 43, self.waiting.pop(0)[1], "op43 ability object")
 
-    def __call__(self, title, p, owner=None, obj=None, root_dir=None):
-        """owner = index of another agent: the fire is painted on its owner, not on the point. obj = object (weapon that falls)"""
+    def __call__(self, title, p, owner=None, obj=None, root_dir=None, hidden=None):
+        """owner = index of another agent: the fire is painted on its owner, not on the point. obj = object (weapon that falls). hidden = the player who does not see it"""
         u = self.G.get(title)
         if not u:
             return
@@ -152,7 +152,9 @@ class ScriptRunner:
             self.send,
             40,
             lambda q: (
-                None if only and q and q.team != self.h.team else op40(self.owner_of(d, q), self.seen[title], j, p, obj, root_dir=self.seen.get(root_dir, 0))
+                None
+                if only and q and q.team != self.h.team or hidden and q and q.u == hidden
+                else op40(self.owner_of(d, q), self.seen[title], j, p, obj, root_dir=self.seen.get(root_dir, 0))
             ),
             f"op40 script {title} at {[round(v, 1) for v in p]}",
         )

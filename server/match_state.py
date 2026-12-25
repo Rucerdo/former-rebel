@@ -128,10 +128,10 @@ class Match:
         self.send(272, op272(self.stage, q, pause=True), None)
         self.send(272, op272(self.stage, q, pause=self.held is not None), f"op272 repeats the state {self.stage}, left {q:.0f} s")
 
-    def point(self, team):
+    def point(self, team, n=1):
         if self.stage != IN_GAME:
             return
-        self.points[team] += 1
+        self.points[team] += n
         self.send(33, op33(self.points), f"op33 {self.points[0]}-{self.points[1]}")
         if self.limit and self.points[team] >= self.limit:
             self.finish()
@@ -152,12 +152,6 @@ class Match:
         if not on:
             self.held, self.until = None, self.watch() + q
         self.send(272, op272(IN_GAME, self.lasts, q, on), f"op272 clock {'stopped' if on else 'goes on'}, left {q:.0f} s")
-
-    def kill(self):
-        self.kills and self.point(self.mine)  # the player kills an enemy
-
-    def dies(self):
-        self.kills and self.point(1 - self.mine)  # the player dies
 
     def falls(self, team):
         self.kills and self.point(1 - team)  # somebody of that team dies

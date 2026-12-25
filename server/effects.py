@@ -1,6 +1,6 @@
 """What the abilities do. The game only plays the animation and tells (op40); the server has to provide the effect: it creates the device (op27, agent sheet),
 moves it (op315), removes it (op79) and applies damage, healing, stun or stealth to the bots and the player.
-Some numbers are known from the game; the rest are own values."""
+Times, reaches and damage are those of the game, as far as they are known; what is drawn or worked out in another way is told where it is done."""
 
 import math
 import random
@@ -49,7 +49,7 @@ SHEET = {
 BURSTS = ("drone", "landmine", "incendiary", "spider", "swarm", "turret")  # the ones destroyed when they finish
 PLACEABLE = {"657B1595593EA9AC000034C46FE37752": "turret"}  # object of the long op40 -> effect
 
-# grenades: object -> (effect, seconds until it explodes, sticks). Reach, damage and times are own values
+# grenades: object -> effect
 GRENADE = {
     "5C421F5C5FCDF4600002D876115C6466": "frag",
     "5C421F5C5FCDF9F80002D8BA5BA75C52": "sticky_grenade",
@@ -58,7 +58,36 @@ GRENADE = {
     "5C421F5C5FCDF9AD0002D8B470659181": "landmine_p",
 }
 MODEL = {v: k for k, v in GRENADE.items()}  # for the icon of the kill
-FUSE = {"frag": 2.2, "sticky_grenade": 1.6, "pem": 1.4, "flash_grenade": 1.4, "landmine_p": 60, "m79": 4}
+FUSE = {"frag": 3.5, "sticky_grenade": 2, "pem": 6, "flash_grenade": 1.5, "landmine_p": 60, "m79": 4}  # seconds until it explodes, from the throw
+ON_IMPACT = ("pem", "m79")  # these do not wait
+BLAST = {  # least and most damage, and between which distances it goes from one to the other
+    "frag": (35, 140, 0.75, 6),
+    "sticky_grenade": (35, 140, 0.75, 6),
+    "landmine_p": (140, 140, 0, 4),
+    "landmine": (90, 140, 2.5, 3),
+    "incendiary": (60, 90, 1, 6),
+    "molotov": (33, 100, 1, 7),
+    "m79": (35, 120, 1.5, 5.5),
+}
+COOLDOWN = {  # seconds until the ability can be used again
+    "drone": 35,
+    "landmine": 30,
+    "camouflage": 30,
+    "barrier": 40,
+    "incendiary": 30,
+    "molotov": 30,
+    "remedy": 30,
+    "biovida": 20,
+    "intel": 40,
+    "wire": 3,
+    "defence": 20,
+    "spider": 40,
+    "eagle": 30,
+    "plating": 20,
+    "smoke": 20,
+    "turret": 40,
+}
+WIRES, MINES = 3, 2  # of the same player at a time
 STICKS = ("sticky_grenade", "landmine_p", "m79")
 IMPACT = {
     k: f"player_weapon_gadget_{v}_impact"
@@ -67,7 +96,6 @@ IMPACT = {
 M79 = "D67852696024474E0002D00AF381C1B0"  # object carried by the op385 (the game reuses "missilerain")
 SPEED = 19
 GRAVITY = 14
-RADIUS = 5.5
 
 
 def crosses(a, b, p, width, yaw):
@@ -90,7 +118,16 @@ def near(a, b, p, r):
     return math.hypot(a[0] + dx * k - p[0], a[2] + dz * k - p[2]) < r
 
 
-HOLD = {"drone": 70, "landmine": 40, "incendiary": 60, "spider": 40, "turret": 110}  # health of the rivals' devices: they can be shot down
+HOLD = {
+    "drone": 50,
+    "landmine": 5,
+    "incendiary": 100,
+    "spider": 30,
+    "turret": 250,
+    "swarm": 170,
+    "defence": 200,
+    "barrier": 400,
+}  # health of the devices of the rivals: they can be shot down
 
 
 class Prey:
@@ -207,58 +244,87 @@ class Effects:
 
         d_i = by and by.i
         if what == "turret":
-            place(p if not by else a(1), 25 if not by else 15)
+            place(p if not by else a(1), 90 if not by else 40)
         elif what == "drone":
-            place(a(1.5, 1.6), 14, dir=f)
+            place(a(1.5, 1.6), 30, dir=f)
         elif what == "incendiary":
-            place(a(1.5, 1.2), 3, dir=f)
+            place(a(1.5, 1.2), 1.1, dir=f, fire=0)
         elif what == "landmine":
             place(a(1.5, 0.3), 25)
         elif what == "spider":
-            place(a(1.5, 0.1), 20)
+            place(a(1.5, 0.1), 30)
         elif what == "swarm":
             for d in (-1.5, 0, 1.5):
                 q = a(2.5, 1.5)
                 q[0] += f[1] * d
                 q[2] -= f[0] * d
-                place(q, 12)
+                place(q, 20)
         elif what == "barrier":
             place(a(2.2), 10)
         elif what == "smoke":
             q = a(6 if not by else 2)
             place(q, 10, radius=5)
             self.C[-1].obj = self.object_uid("player_weapon_gadget_smoke_impact", q, 0, owner=d_i)
-        elif what == "molotov":  # the original fire: 5 s, with its countdown on the E
+        elif what == "molotov":
             q = list(meta) if meta else a(9)
             n = self.rv and self.rv.nav
             q = n and n.ground(q, 6)[1] or q
-            place(q, 5)
             self.paint(EXPLOSION, q)
-            self.paint("skill_player_skill015_deploy", [q[0], q[1] + 0.1, q[2]], None, "2736EF8C61FC79A20002BA8DDD6A19EA", "skill_player_skill015_equip")
+            self.burst(q, what, by)
+            self.burn(q, what, by, 4)
         elif what == "wire":
             q = a(3)
-            place(q, 15)
+            old = [c for c in self.C if c.what == "wire" and c.by is by]
+            if len(old) >= WIRES:
+                old[0].ended = 0
+            place(q, 600 if not by else 60)
             self.C[-1].obj = self.object_uid("skill_player_skill016_deploy", q, 0, yaw=g, owner=d_i)
         elif what == "defence":
-            place(a(1.2), 15)
+            place(a(1.2), 30)
         elif what in ("biovida", "medic"):
-            place(self.spot[0] if what == "medic" and self.spot else p, 5 if what == "biovida" else 10)
-            by or self.me.extra(20 if what == "biovida" else 50)
+            place(self.spot[0] if what == "medic" and self.spot else p, 6 if what == "biovida" else 10)
+            by or self.me.extra(20 if what == "biovida" else 100)
         elif what == "remedy":
-            place(a(3), 12)  # the game places the can
+            place(a(3), 20)  # the game places the can
         elif what == "camouflage":
-            self.invisible = t + 9
+            self.invisible = t + 10
         elif what == "plating":
             self.plating = t + 9.5  # the game carries the shield, 10 s
         elif what in ("intel", "eagle"):
-            place(p, 9 if what == "intel" else 7)
+            place(p, 14.9 if what == "intel" else 25)
         elif what == "aegis":
             self.shield = t + 15
             place(p, 15)
             self.C[-1].execute = self.latest
             self.C[-1].obj = self.object_uid("skill_ultimate_tankshield_deploy", p, 0, stuck=True)
         elif what == "lockup":
-            [self.stun(b, 10) for b in self.enemies(p, 25)]
+            self.jam(p, 450, 20, by)
+
+    def burn(self, p, what, by, reach):
+        """a patch of the original fire: 5 s, with its countdown"""
+        self.paint("skill_player_skill015_deploy", [p[0], p[1] + 0.1, p[2]], None, "2736EF8C61FC79A20002BA8DDD6A19EA", "skill_player_skill015_equip")
+        c = Thing("fire", None, p, 0, 5, self.watch(), by=by)
+        c.of, c.reach = what, reach
+        self.C.append(c)
+
+    def burst(self, p, what, by):
+        """the blast of an ability"""
+        for b in self.enemies(p, BLAST[what][3], by=by):
+            self.blow(b, self.shrapnel(what, math.dist(b.pos, p)), what, by)
+
+    def jam(self, p, r, seconds, by=None, damage=0):
+        """the rivals cannot use abilities for a while, and their devices do nothing. damage = what those devices lose"""
+        e, t = by.team if by else self.own_team, self.watch()
+        for b in self.rv.L if self.rv else []:
+            if b.team != e and b.alive() and math.dist(b.pos, p) < r:
+                b.human_time = max(getattr(b, "human_time", 0), t + seconds)
+        for x in self.active:
+            for c in x.C:
+                if (c.by.team if c.by else x.own_team) != e and c.what in HOLD and math.dist(c.pos, p) < r:
+                    c.jammed = t + seconds
+                    c.health -= damage
+                    if damage and c.health <= 0:
+                        c.ended, c.broken = 0, True
 
     def launch(self, obj, p, d):
         """grenade that leaves the hand (p) in the direction d"""
@@ -267,6 +333,10 @@ class Effects:
         if not what or t - self.before.get("grenade", -9) < 0.5:
             return what
         self.before["grenade"] = t
+        old = [c for c in self.C if c.what == what == "landmine_p" and not c.by]
+        if len(old) >= MINES:  # the oldest one goes
+            self.ended(old[0].obj)
+            self.C.remove(old[0])
         v = [x * SPEED for x in d]
         self.C.append(Thing(what, None, p, 0, FUSE[what], t, v=v, stop=False, far=0, by=None))
         return what  # the game draws the flight of yours
@@ -338,9 +408,14 @@ class Effects:
                 self.ended(c.obj)
                 c.obj = None  # it still had fuse left
             self.blow_up(p, c.what, c.obj)
-        else:
-            c.obj and c.what != "flash_grenade" or self.paint(DUST, p)
-            [self.stun(b, 4 if c.what == "flash_grenade" else 3) for b in self.enemies(p, 8, c.what == "flash_grenade")]
+        elif c.what == "pem":
+            c.obj or self.paint(DUST, p)
+            self.jam(p, 10, 7.5, damage=600)
+        else:  # it blinds more the nearer it is, and hardly from behind
+            self.paint(DUST, p)
+            for b in self.enemies(p, 20, True):
+                g = abs((math.atan2(p[0] - b.pos[0], p[2] - b.pos[2]) - getattr(b, "heading", 0) + math.pi) % (2 * math.pi) - math.pi)
+                self.stun(b, max(0.5, 4.5 * (1 - math.dist(b.pos, p) / 20) * (1 if g < math.radians(80) else 0.3)))
 
     def shoot(self, p):
         """M79: the op40 does not carry the direction; it flies where you look in case the game does not report the impact (op385)"""
@@ -360,13 +435,14 @@ class Effects:
     def blow_up(self, p, what, drawn=None):
         """drawn = the script of the grenade draws the explosion"""
         drawn or self.paint(EXPLOSION, p)
-        for b in self.enemies(p, RADIUS):
+        reach = BLAST[what][3]
+        for b in self.enemies(p, reach):
             x = math.dist(b.pos, p)
             if x < 2 or not self.rv.nav or self.rv.nav.straight((p[0], b.pos[1], p[2]), b.pos):
-                self.blow(b, self.shrapnel(x), what)
+                self.blow(b, self.shrapnel(what, x), what)
         q = self.me.pos()
         wound = getattr(self.me, "wound", None)
-        if q and wound and math.dist(q, p) < RADIUS and wound(self.shrapnel(math.dist(q, p))) and getattr(self.rv, "scoreboard", None):
+        if q and wound and math.dist(q, p) < reach and wound(self.shrapnel(what, math.dist(q, p))) and getattr(self.rv, "scoreboard", None):
             self.rv.scoreboard.kill(self.u, self.u, MODEL.get(what), ability_id=self.ability_id.get(what))
             self.rv.scoreboard.add_up(self.u, deaths=1)  # you killed yourself
 
@@ -379,12 +455,14 @@ class Effects:
         c.obj or self.paint(EXPLOSION, p)
         for _, q, blow in self.rv.enemies(b):
             x = math.dist(q, p)
-            if x < RADIUS and (x < 2 or not n or n.straight((p[0], q[1], p[2]), q)):
-                blow(self.shrapnel(x), b)
+            if x < BLAST[c.what][3] and (x < 2 or not n or n.straight((p[0], q[1], p[2]), q)):
+                blow(self.shrapnel(c.what, x), b)
         b.con = None
 
-    def shrapnel(self, x):
-        return round(120 if x < 1.5 else 120 - 85 * (x - 1.5) / (RADIUS - 1.5))
+    def shrapnel(self, what, x):
+        """damage of that blast at x metres"""
+        least, most, near, far = BLAST[what]
+        return round(most - (most - least) * max(0, min(1, (x - near) / (far - near))))
 
     def outside(self):
         for c in self.C:
@@ -525,7 +603,7 @@ class Effects:
             dt = min(dt, 0.3)
             n = self.rv and self.rv.nav
             if c.what in ("drone", "incendiary") and c.dir:
-                v = 6 if c.what == "drone" else 9
+                v = 6 if c.what == "drone" else 20
                 q = [c.pos[0] + c.dir[0] * v * dt, c.pos[1], c.pos[2] + c.dir[1] * v * dt]
                 h = 1.6 if c.what == "drone" else 1.2
                 if n:  # follows the ground; a wall stops it
@@ -534,64 +612,79 @@ class Effects:
                         q = None
                     else:
                         q[1] = y[1] + h
-                if q is None or c.what == "drone" and t > c.ended - 11:
+                if q is None or c.what == "drone" and t > c.t + 3:
                     c.dir = None
                     outside |= c.what == "incendiary"
                 else:
                     self.move_it(c, q)
+            if t < getattr(c, "jammed", 0) and not outside:
+                continue
             if c.what in FUSE:
                 self.flies(c, dt)
-                if c.what == "landmine_p" and c.stop and t > c.t + 1.2 and self.enemies(c.pos, 2.5, by=c.by):
+                if c.what == "landmine_p" and c.stop and t > c.t + 1.75 and self.enemies(c.pos, 3, by=c.by):
                     outside = True
                     self.explode(c)
-                elif outside and c.what != "landmine_p" or c.what == "m79" and c.stop:
+                elif outside and c.what != "landmine_p" or c.what in ON_IMPACT and c.stop:
                     outside = True
                     self.explode(c)
             if c.what == "drone" and every(0.35):
                 for b in self.enemies(c.pos, 16, True, c.by)[:1]:
                     self.blow(b, 9, c.what, c.by)
-            elif c.what == "turret" and every(0.5):
-                for b in self.enemies(c.pos, 15, True, c.by)[:1]:
-                    self.blow(b, 10, c.what, c.by)
-            elif c.what == "incendiary":
-                if every(0.15):
-                    [self.blow(b, 20, c.what, c.by) for b in self.enemies(c.pos, 3, by=c.by)]
+            elif c.what == "turret" and t > c.t + 1 and every(0.2):
+                for b in self.enemies(c.pos, 30, True, c.by)[:1]:
+                    x = math.dist(b.pos, c.pos)
+                    if random.random() < min(1, 8 / max(x, 1)):  # its bullets open: from afar most of them miss
+                        self.blow(b, 9 if x < 25 else 7, c.what, c.by)
+            elif c.what == "incendiary":  # it leaves fire behind and blows up at the end
+                gone = 20 * (t - c.t)
+                if gone >= c.fire and not outside:
+                    c.fire = gone + 5
+                    self.burn([c.pos[0], c.pos[1] - 1.2, c.pos[2]], c.what, c.by, 3)
                 if outside and not getattr(c, "broken", 0):
-                    [self.blow(b, 50, c.what, c.by) for b in self.enemies(c.pos, 4, by=c.by)]
+                    self.burst([c.pos[0], c.pos[1] - 1.2, c.pos[2]], c.what, c.by)
                     self.paint(EXPLOSION, c.pos)
                     self.paint(FIRE, c.pos, c.i)
             elif c.what in ("landmine", "spider"):
-                E = self.enemies(c.pos, 14 if c.what == "landmine" else 30, by=c.by)
-                if E and math.dist(E[0].pos, c.pos) < 1.8:
+                legion = c.what == "landmine"
+                E = self.enemies(c.pos, 15 if legion else 30, by=c.by) if not legion or t > c.t + 1.25 else []
+                if E and legion:
+                    c.chasing = getattr(c, "chasing", t)
+                if E and (math.dist(E[0].pos, c.pos) < 1.8 or legion and t > c.chasing + 7.5):
                     outside = True
                     self.paint(EXPLOSION if c.what == "landmine" else DUST, c.pos)
-                    for b in self.enemies(c.pos, 3.5, by=c.by):
-                        self.blow(b, 70, c.what, c.by) if c.what == "landmine" else (self.stun(b, 5), c.by and self.blow(b, 25, c.what, c.by))
+                    if legion:
+                        self.burst(c.pos, c.what, c.by)
+                    else:
+                        for b in self.enemies(c.pos, 3.5, by=c.by):
+                            self.stun(b, 5)
+                            c.by and self.blow(b, 25, c.what, c.by)
                 elif E:
-                    self.chase(c, E[0], 6.5, dt, 0.3 if c.what == "landmine" else 0.1)
+                    self.chase(c, E[0], 7.95 if legion else 7, dt, 0.3 if legion else 0.1)
             elif c.what == "swarm":
                 E = self.enemies(c.pos, 40, by=c.by)
                 if E:
                     self.chase(c, E[self.C.index(c) % len(E)], 7, dt, 1.4)
                 if every(0.4):
                     [self.blow(b, 12, c.what, c.by) for b in self.enemies(c.pos, 2.5, by=c.by)]
-            elif c.what == "molotov" and every(0.5):
-                for b in self.enemies(c.pos, 5, by=c.by):
-                    self.blow(b, 12, c.what, c.by)
+            elif c.what == "fire" and every(0.5):
+                for b in self.enemies(c.pos, c.reach, by=c.by):
+                    if t >= getattr(b.bot if isinstance(b, Prey) and b.bot else b, "burns", 0):  # two patches do not burn twice
+                        self.blow(b, 10, c.of, c.by)
+                        (b.bot if isinstance(b, Prey) and b.bot else b).burns = t + 0.4
             elif c.what == "intel" and c.by:  # the team of the bot knows where the others are
-                if every(3):
-                    for b in self.enemies(c.by.pos, 30, by=c.by)[:3]:
+                if every(4):
+                    for b in self.enemies(c.by.pos, 20, by=c.by)[:3]:
                         for x in self.rv.L:
                             if x.team == c.by.team and x.alive() and not x.seen and math.dist(x.pos, b.pos) < 40:
                                 x.hunt = (list(b.pos), time.time() + 6)
-            elif c.what in ("intel", "eagle") and every(3):  # diamond over the rivals, also behind walls
-                for b in self.enemies(self.me.pos() or c.pos, 30 if c.what == "intel" else 45):
+            elif c.what in ("intel", "eagle") and every(4 if c.what == "intel" else 3):  # diamond over the rivals, also behind walls
+                for b in self.enemies(self.me.pos() or c.pos, 20 if c.what == "intel" else 45):
                     self.paint(MARK, b.pos, b.i)
             elif c.what in ("aegis", "wire"):
                 if c.what == "wire" and every(0.5):
                     for b in self.enemies(c.pos, 2.5, by=c.by):
-                        self.blow(b, 8, c.what, c.by)
-                        self.stun(b, 0.6)
+                        self.blow(b, 12, c.what, c.by)
+                        (b.bot if isinstance(b, Prey) and b.bot else b).slowed = time.time() + 0.6
                 if c.what == "aegis":  # goes with you
                     c.pos = list(self.me.pos() or c.pos)
                     outside |= not self.me.lives()
@@ -610,11 +703,11 @@ class Effects:
                     x.i is not None and self.take_off(x.i)
                     self.paint(DUST, x.pos)
             elif c.what == "biovida" and every(0.5):
-                self.healing(c.by.pos if c.by else self.me.pos() or c.pos, 5, 10, c.by)
+                self.healing(c.by.pos if c.by else self.me.pos() or c.pos, 10, 10, c.by)
             elif c.what == "medic" and every(0.5):
-                self.healing(c.pos, 8, 20, c.by)
+                self.healing(c.pos, 6, 50, c.by)
             elif c.what == "remedy" and every(0.5):
-                self.healing(c.pos, 5, 8, c.by)
+                self.healing(c.pos, 6, 20, c.by)
             if outside:
                 self.C.remove(c)
                 c.what in ("smoke", "wire", "aegis") and self.ended(c.obj)

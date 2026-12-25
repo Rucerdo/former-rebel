@@ -23,10 +23,10 @@ def run(script, **k):
 
 e = Emulator()
 for n, g, k, wins in (
-    ("win on points", lambda p, i: p.kill() if i % 4 == 0 else None, dict(minutes=5, limit=5), [0]),
-    ("lose on points", lambda p, i: p.dies() if i % 4 == 0 else None, dict(minutes=5, limit=5), [1]),
+    ("win on points", lambda p, i: p.falls(1) if i % 4 == 0 else None, dict(minutes=5, limit=5), [0]),
+    ("lose on points", lambda p, i: p.falls(0) if i % 4 == 0 else None, dict(minutes=5, limit=5), [1]),
     ("draw on time", lambda p, i: None, dict(minutes=1, limit=5, warmup=0), []),
-    ("win on time", lambda p, i: p.kill() if i == 60 else None, dict(minutes=1, limit=0), [0]),
+    ("win on time", lambda p, i: p.falls(1) if i == 60 else None, dict(minutes=1, limit=0), [0]),
 ):
     o, state, p = run(g, **k)
     assert state == ([10] if p.warmup else []) + [11, 15, 17] + ([10] if p.warmup else []) + [11], (n, state)

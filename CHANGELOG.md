@@ -4,12 +4,14 @@
 
 Playing:
 
+- Two new modes on the 22 maps without Zone Control: **Team Deathmatch**, where each rival brought down is a point, and **Hot Shot**, where only the bounties you pick up from the ground count.
 - Zones follow the rules of the game. A zone of the rivals has to be cleared before it can be taken, and gives nobody points meanwhile. It is quicker with more teammates inside, and quicker still once somebody has held it. What was done stays when you leave.
 - Occupy: the zone opens 10 seconds after the start and is yours at once if you are alone in it. The next one shows, closed, 10 seconds before its turn, and the clock stops while somebody holds the zone.
 - Zone Control: three teammates take a zone three times as fast, and leaving it no longer loses what was done.
 - You come back sooner after dying in Domination and Occupy.
 - Bots move like players: they sprint, slide, jump, crouch and move sideways while they shoot, and their legs go where they go. They turn round at a shot nearby, warn each other, get their health back after a while and defend a zone that is being taken. Some stay to guard, others come round the side.
 - Bots shoot their weapon at its real rate, damage and magazine, and reload. Their aim starts wide and settles while they keep you in sight. Hard is now really hard.
+- Abilities and grenades last, reach and hurt what they do in the game, and each ability takes its own time to come back. Among others: the frag waits 3.5 seconds, the EMP goes off where it lands and jams abilities and devices instead of freezing people, the incendiary drone leaves fire behind, three wires and two mines at a time, and devices have their real health.
 
 ## 0.1.1
 

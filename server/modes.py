@@ -8,6 +8,7 @@ import random
 import paths
 from server import tables
 from server.capture import NOBODY, Capture
+from server.kill_modes import Deathmatch, HotShot
 from server.match_state import IN_GAME, op487, varint, zz
 from server.zone_control import Control
 
@@ -104,6 +105,8 @@ MODES = {
     "domination": ("Domination", "32D246155A84B74C000081A5896DB545", Domination, 750, 10),
     "occupy": ("Occupy", "32D246155B16ED5F0000E1F253397A48", Occupy, 250, 5),
     "zonecontrol": ("Zone Control", "4EF8D9875F2891120002D553BFFEDF15", Control, 5, 3),
+    "deathmatch": ("Team Deathmatch", "4EF8D9875D1CDE0F00032C3AEB9794A9", Deathmatch, 100, 10),
+    "hotshot": ("Hot Shot", "7720D958630506B0000A4A30569EEE87", HotShot, 125, 10),
 }
 
 
@@ -144,10 +147,10 @@ def create(mode, arena, send, uid_table, pvp, where, **k):
     _, _, group, limit, minutes = MODES[mode]
     pvp.limit = int(os.environ.get("FR_LIMIT", limit))
     pvp.lasts = 60 * float(os.environ.get("FR_MINUTES", minutes))
-    pvp.kills = False
+    pvp.kills = group.KILLS
     z = group(send, uid_table, pvp, where, **k)
     z.arena = MAPS[arena]
-    z.returns = z.arena["returns"].get(mode, [])
+    z.returns = z.arena["returns"].get("domination" if issubclass(group, Deathmatch) else mode, [])
     return z
 
 
@@ -178,8 +181,20 @@ def op26_mode(mode, arena):
     return b"\0\2" + b"".join(map(uid_bytes, uids(mode, arena)))
 
 
-ICON = {"domination": 2015809202, "occupy": 2171751626, "zonecontrol": 3327647141}  # identifiers in the icon sheet of the game
-KIND = {"domination": 3, "occupy": 5, "zonecontrol": 18}  # PvPGameModeType: picks the scoreboard of each mode (46 = one without its own)
+ICON = {
+    "domination": 2015809202,
+    "occupy": 2171751626,
+    "zonecontrol": 3327647141,
+    "deathmatch": -654991376,
+    "hotshot": 1892785747,
+}  # identifiers in the icon sheet of the game
+KIND = {
+    "domination": 3,
+    "occupy": 5,
+    "zonecontrol": 18,
+    "deathmatch": 0,
+    "hotshot": 36,
+}  # PvPGameModeType: picks the scoreboard of each mode (46 = one without its own)
 
 
 def icon(mode, b):

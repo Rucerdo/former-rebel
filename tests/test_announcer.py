@@ -31,9 +31,9 @@ for o, b in L:
     assert r[1:] == (True, 1, 0), b.hex()
 assert e.read_u32(e.parse(6, L[1][1])[0] + 0x28) == 2 and e.read_u32(e.parse(6, L[-1][1])[0] + 0x28) == 0 and e.read_u32(e.parse(6, L[1][1])[0] + 0x44) == 250
 # bots
-P = types.SimpleNamespace(stage=11, kill=lambda: 0, dies=lambda: 0)
+P = types.SimpleNamespace(stage=11, falls=lambda team: 0)
 z = dict(pos=(0, 0, 0), owner=12)
-Z = types.SimpleNamespace(Z=[z])
+Z = types.SimpleNamespace(falls=lambda *a: None, Z=[z])
 S = []
 send = lambda o, b, q=None: S.append((o, q))
 av = A.Announcer(send)

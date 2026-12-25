@@ -16,7 +16,7 @@ from server.zstd_stream import Decoder, Encoder
 
 CONNECTION_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
 
-from server import attachments, bridge, cosmetics, equipment, loadouts, modes, profiles, room, weapons
+from server import attachments, bridge, cosmetics, effects, equipment, loadouts, modes, profiles, room, weapons
 from server.announcer import Announcer, Medals
 from server.bots import Human, mounted_weapon, op437
 from server.doors import Doors
@@ -123,7 +123,7 @@ def confirm_ability(m, n, seen_uids):
     )
 
 
-COOLDOWN = float(os.environ.get("FR_COOLDOWN", "15"))  # seconds between using an ability and having it again (0 = no recharge)
+COOLDOWN = os.environ.get("FR_COOLDOWN")  # seconds between using an ability and having it again (0 = no recharge); without it, those of each one
 
 
 def cooldown(defraw, n, k):
@@ -952,8 +952,9 @@ def _session(conn, log, pu, h, S):
                 if k[2] == ultra_script():
                     charge.used()
                     charge.runs(U[1], k[3], place)
-                elif COOLDOWN:
-                    pending.append((time.time() + COOLDOWN, k[2]))
+                else:
+                    s = float(COOLDOWN) if COOLDOWN else effects.COOLDOWN.get(what, 20)
+                    s and pending.append((time.time() + s, k[2]))
                 pending.sort()
         elif started and m[:2] == b"\x81\3" and ef:
             r = impact(m)
