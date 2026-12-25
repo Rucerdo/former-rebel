@@ -90,6 +90,15 @@ def _end_with_the_launcher():
     threading.Thread(target=wait, daemon=True).start()
 
 
+def _broken(gltf):
+    """until 0.1.3, a bullet of the P90 without a place left the whole weapon unreadable: it is assembled again"""
+    try:
+        with open(gltf) as f:
+            return "NaN" in f.read()
+    except OSError:
+        return True
+
+
 def _assemble(parts, folder, name):
     from gamefiles import art
 
@@ -152,7 +161,7 @@ class Assets:
         key = f"{short}_{hashlib.sha1(json.dumps([VERSION, parts]).encode()).hexdigest()[:10]}"
         folder = WEAPONS
         file = os.path.join(folder, key + ".json")
-        if not os.path.exists(file):
+        if not os.path.exists(file) or _broken(os.path.join(folder, key + ".gltf")):
             self._ready()  # if it cannot be read, say so
             with self.lock:
                 if not self.pictures:  # closed while this one waited: do not open the files again

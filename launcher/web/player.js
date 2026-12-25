@@ -631,14 +631,14 @@ function career(c) {
   return h('div.scroll', { 'data-scroll': 'career' }, [
     level,
     h(
-      'dl.figures',
+      'dl.totals',
       {},
       figures.map(([key, value]) => h('div', {}, h('dt', {}, t('career.' + key)), h('dd', {}, value))),
     ),
     guns.length > 0 && [
       h('h3', {}, t('career.weapons')),
       h(
-        'div.guns',
+        'div.used',
         {},
         guns.map(([uid, n]) => h('div', {}, h('b', {}, C.weapons[uid].name), h('span', {}, ui.plural('career.with', n)))),
       ),

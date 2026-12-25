@@ -140,7 +140,7 @@ class Assembly:
         if "value" not in n:
             return d
         v = n["value"]
-        f = lambda z: float(z) if not isinstance(z, int) or abs(z) < 1 << 16 else struct.unpack("<f", struct.pack("<I", z & 0xFFFFFFFF))[0]
+        f = lambda z: float(bv2.floats([z & 0xFFFFFFFF])[0] if isinstance(z, int) else z)
         return tuple(f(z) for z in v) if isinstance(v, tuple) and v and not isinstance(v[0], tuple) else v
 
     def piece(self, i):
@@ -392,6 +392,8 @@ def assembly(J, parts, folder, title):
                 M = np.eye(4)
                 M[3, :3] = H.get("W_Magazine_JNT", (0, 0, 0))
             M = M @ base
+            if not np.isfinite(M).all():  # one piece less, instead of a weapon that no page can read
+                continue
             c = (f, mn, M.round(4).tobytes())
             if c in seen:
                 continue

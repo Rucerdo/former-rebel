@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.4
+
+- **The weapons of the armory show again.** In 0.1.3 the list to choose one was empty.
+- The P90 has its 3D model and its picture. It never had them.
+- If you come from 0.1.2 or earlier, press **Install** again. From 0.1.3 there is no need.
+
 ## 0.1.3
 
 Part of what is new has only been checked partially but patching and checking takes time without your support hehe: tell us about anything that goes wrong.

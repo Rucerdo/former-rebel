@@ -1456,36 +1456,36 @@ button.ability:hover {
   height: 100%;
   background: var(--accent);
 }
-.figures {
+.totals {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   margin: 22px 0;
 }
-.figures div {
+.totals div {
   padding: 14px 16px;
   background: var(--box);
 }
-.figures dt {
+.totals dt {
   font-size: 13px;
   color: var(--dim);
 }
-.figures dd {
+.totals dd {
   margin: 2px 0 0;
   font-size: 26px;
   font-weight: 700;
 }
-.guns {
+.used {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin: 10px 0 22px;
 }
-.guns div {
+.used div {
   padding: 10px 14px;
   background: var(--box);
 }
-.guns span {
+.used span {
   margin-left: 10px;
   color: var(--dim);
 }
