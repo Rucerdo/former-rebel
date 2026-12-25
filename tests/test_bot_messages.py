@@ -7,7 +7,7 @@ from unicorn import UC_HOOK_MEM_READ_UNMAPPED
 
 from gamefiles.emulator import Emulator
 from server import bots as RV
-from server import devices, tables
+from server import devices, scoreboard, tables
 from server import game_server as GS
 from server.proxy import varint
 
@@ -26,6 +26,9 @@ for op, b in (
     (334, varint(4000)),
     (480, GS.op480(2, 4000, 1.8, 8)),
     (476, varint(500) + varint(501) + varint(600)),
+    (22, GS.op22(301, 2, 500, 501, (1, 2, 3), (4, 5, 6), 20, 20)),
+    (513, varint(2) + varint(500)),
+    (34, scoreboard.op34(500, dict(i=2, team=0, ident=scoreboard.I_AM), dict(i=301, team=1, ident=scoreboard.I_AM), 501, melee=True)),
     (155, GS.respawn((1, 2, 3, 13, 0.5))),
 ):
     r = e.parse(op, b)

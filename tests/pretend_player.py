@@ -105,6 +105,9 @@ def put_in(title, ip, e):
     c.send_to(b"\0a")
     c.send_to(b"\0b")
     time.sleep(0.3)
+    until = time.time() + 20
+    while not (room._S and any(h.title == title for h in room._S.J)) and t.is_alive() and time.time() < until:  # the map is loading
+        time.sleep(0.05)
     c.send_to(b"\x63")
     time.sleep(0.1)
     for _ in range(45):

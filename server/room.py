@@ -41,10 +41,11 @@ def mesh_nav(arena):
     """navigation mesh of the map, or None if it has not been built (gamefiles/nav.py): then the bots walk in a straight line"""
     try:
         nav = NavMesh(arena)
-        nav.walls = sight.load(arena)
-        return nav
     except (OSError, ValueError, KeyError):
         return None
+    m = modes.MAPS[arena]
+    nav.respect(sight.load(arena), [z["pos"] for z in m["zones"].values()] + [p[:3] for side in ("attack", "defence") for phase in m[side] for p in phase])
+    return nav
 
 
 PLACES = int(os.environ.get("FR_PLACES", "12"))  # players at once

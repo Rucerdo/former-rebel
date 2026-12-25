@@ -23,11 +23,13 @@ class Walls:
     def full(self, points):
         """whether there is something in each of those places, (n, 3)"""
         c = np.floor((points - self.low) / CUBE).astype(np.int64)
-        c = c[((c >= 0) & (c < self.across * BLOCK)).all(1)]
+        on_map = ((c >= 0) & (c < self.across * BLOCK)).all(1)
+        c, found = c[on_map], np.zeros(len(c), np.uint8)
         b, r = c // BLOCK, c % BLOCK
         row = self.block[(b[:, 0] * self.across[1] + b[:, 1]) * self.across[2] + b[:, 2]]
         i = (r[:, 0] * BLOCK + r[:, 1]) * BLOCK + r[:, 2]
-        return self.bits[row, i >> 3] >> (i & 7) & 1
+        found[on_map] = self.bits[row, i >> 3] >> (i & 7) & 1
+        return found
 
     def hits(self, a, b):
         """axes in which a small thing that goes from a to b hits something: [] if none"""

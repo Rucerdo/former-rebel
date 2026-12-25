@@ -8,6 +8,8 @@ import math
 import os
 import random
 
+import numpy as np
+
 import paths
 
 DIR = paths.data("nav")
@@ -15,6 +17,30 @@ C = 4.0  # side of the search grid
 
 
 EYES, BODY, HEAD = 1.5, (1.1, 0.5), 1.6  # metres from the ground
+OVER = 0, 0.4, 0.8, 1.2  # height of what a person can jump over
+SMALL = 0.3, 0.6, 0.9  # what a person takes up while they jump over something
+
+
+def open_jumps(walls, a, b):
+    """for each edge a and landing b, (n, 3), whether a person can go from one to the other: up, across and down, without going through anything"""
+    fits = np.zeros(len(a), bool)
+    top = np.maximum(a[:, 1], b[:, 1])
+    for over in OVER:
+        left = np.flatnonzero(~fits)
+        if not len(left):
+            break
+        p, q, high = a[left], b[left], top[left] + over
+        L = []
+        for f in np.linspace(0, 1, 9):
+            for h in SMALL:
+                L.append(p * (1 - f) + q * f)
+                L[-1][:, 1] = high + h
+        for x in p, q:  # room to go up, and to fall
+            for up in np.arange(0.7, (high + SMALL[-1] - x[:, 1]).max() + 0.2, 0.2):
+                L.append(x.copy())
+                L[-1][:, 1] = np.minimum(x[:, 1] + up, high + SMALL[-1])
+        fits[left] = ~walls.full(np.concatenate(L)).reshape(len(L), -1).any(0)
+    return fits
 
 
 class NavMesh:
@@ -40,17 +66,18 @@ class NavMesh:
                     self.G.setdefault((x, z), []).append(i)
         self.traps = self.dead_ends()
 
-    def dead_ends(self):
-        """triangles one can drop into but not leave: from them there is no way to the largest part of the mesh"""
-        pending, largest = set(range(len(self.T))), []
-        while len(pending) > len(largest):
+    def dead_ends(self, places=()):
+        """triangles one can drop into but not leave: from them there is no way to the main part of the mesh, which is the one with most of those places, or the largest"""
+        played = {self.ground(p)[0] for p in places}
+        pending, largest, worth = set(range(len(self.T))), [], lambda part: (len(played.intersection(part)), len(part))
+        while len(pending) > len(largest) or played & pending:
             part = [pending.pop()]
             for i in part:  # it grows while it is read
                 for j, _, _ in self.steps(i, False):
                     if j in pending:
                         pending.remove(j)
                         part.append(j)
-            largest = max(largest, part, key=len)
+            largest = max(largest, part, key=worth)
         into = {}
         for i in range(len(self.T)):
             for j, _, _ in self.steps(i):
@@ -62,6 +89,29 @@ class NavMesh:
                     leaves.add(j)
                     largest.append(j)
         return set(range(len(self.T))) - leaves
+
+    def respect(self, walls, places=()):
+        """from now on, what there is on the map counts: the jumps between islands that go through a wall stop being ways. places = where it is played
+        Of the others, only the part of the border where a person fits, over a low wall or through a window"""
+        self.walls = walls
+        if not walls:
+            return
+        steps, spots = [(i, j, p, q) for i, L in self.J.items() for j, p, q in L], []
+        for n, (_, j, p, q) in enumerate(steps):  # places all along each border, and where one lands from each
+            m = max(2, round(math.dist(p, q) / 0.4))
+            for f in range(m + 1):
+                s = [p[k] + (q[k] - p[k]) * f / m for k in range(3)]
+                spots.append((n, s, self.landing(j, s)))
+        self.J, start = {}, None
+        fits = open_jumps(walls, np.array([s for _, s, _ in spots]), np.array([g for _, _, g in spots])) if spots else ()
+        for k, (n, s, _) in enumerate(spots):  # each stretch where one fits is a way
+            if fits[k] and start is None:
+                start = s
+            if start and (not fits[k] or k + 1 == len(spots) or spots[k + 1][0] != n):
+                i, j = steps[n][:2]
+                self.J.setdefault(i, []).append((j, start, s if fits[k] else spots[k - 1][1]))
+                start = None
+        self.traps = self.dead_ends(places)
 
     def height(self, i, x, z):
         """height of triangle i at (x, z), or None if it falls outside"""

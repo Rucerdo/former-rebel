@@ -45,6 +45,9 @@ assert [u for u, _ in G.impacts(m, set(), U)] == U[1:]
 
 a, pa, ta = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
 b, pb, tb = put_in("Bert", "2.2.2.2", dict(faction=8, loadout=0))
+t = time.time()
+while (not room._S or len(room._S.H) < 2) and time.time() - t < 20:  # the map is loading
+    time.sleep(0.05)
 S = room._S
 A, B = S.H
 time.sleep(1.5)
@@ -97,6 +100,26 @@ time.sleep(0.1)
 (m,) = [m for o, m in a.M[x:] if o == 3 and m[0] == G.AGENT]
 assert f3(29, 0, 0) in m and rd_varint(m, 4)[0] >> 1 == a.k and zz(70) + b"\1\x7f\0" in m
 
+# hit by somebody: their game is told from where, and right after it the health
+x = len(a.M)
+B.wound(1), setattr(A, "hit_by", (B.u, "F34855CA591AED8000012FFFE0DAEE06", (7, 0, 9))), A.wound(5)
+time.sleep(0.1)
+L = [(o, m) for o, m in a.M[x:] if o in (3, 22) and m[0] in (G.AGENT, B.i & 127 | 128 * (B.i > 127))]
+assert [o for o, _ in L if o == 22] == [22] and f3(7, 1.2, 9) in next(m for o, m in L if o == 22) and L[-1][0] == 3 and A.hit_by is None, L
+assert any(o == 513 for o, _ in a.M)  # and which emojis they have
+
+# the melee attack: only somebody near, and once for each swing
+STRIKES = lambda u, slow: varint(195) + varint(int(u[16:], 16)) + varint(int(u[:16], 16)) + f3(0, 0, 1) + bytes([1 + slow]) + b"\1\1"
+near, B.pos, B.health = B.pos, lambda: (90, 0, 90), 100
+a.send_to(STRIKES(B.u, 0))
+time.sleep(0.6)
+assert B.health == 100
+B.pos = lambda: (*A.pos()[:2], A.pos()[2] + 1.5)
+a.send_to(STRIKES(B.u, 0), STRIKES(B.u, 0))
+time.sleep(0.2)
+assert 30 <= B.health < 50, B.health  # some have a little more than the rest
+B.pos = near
+
 # they die, answer with an emoji, and come back where they have to be, at once and only once, although they keep aiming
 A.wound(200)
 time.sleep(0.2)
@@ -115,9 +138,10 @@ while not A.lives() and time.time() - t < 12:
     a.k += 1
     a.send_to(AIMS(a.k, (9, 0, 9)))
     time.sleep(0.02)
-for n in range(40):
+there = struct.unpack_from("<3f", next(m for o, m in a.M[x:] if o == 155), len(varint(G.AGENT)))
+for n in range(40):  # they walk from where they have been placed
     a.k += 1
-    a.send_to(AIMS(a.k, (0, 0, n)))
+    a.send_to(AIMS(a.k, (there[0], there[1], there[2] + n / 10)))
     time.sleep(0.01)
 time.sleep(0.2)
 L = [(o, m) for o, m in a.M[x:] if o in (36, 155)]

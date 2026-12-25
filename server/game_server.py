@@ -95,6 +95,22 @@ def heal(m, health=None, h=None):
     return varint(AGENT) + b"\0\1" + m[p : i + 1] + zz(room.first_clock(m)[1] if h is None else h) + m[f:e] + v
 
 
+def op22(by, i, weapon, part, origin, pos, lost, harm):
+    """somebody hits the player: their screen shows from where (a red mark round the sight), shakes and sounds. All but the places and the health are places in the table"""
+    hit = 2 | 1 << 3  # it hits, and it is a normal hit
+    b = varint(by) + struct.pack("<3f", *origin) + bytes([hit]) + varint(weapon) + struct.pack("<3f", *pos) + varint(part) + b"\0" + varint(i)
+    return b + b"\0" + zz(lost) + b"\1" + zz(0) + zz(0) + struct.pack("<3f", harm, 0, 8)
+
+
+def read_blow(m):
+    """op195: the melee attack has reached somebody. (UID of who, whether it is the slow one, of the Hidden Blade)"""
+    r = skills.Reader(m)
+    r.number()
+    u = skills.hexa(r.uid())
+    r.floats()
+    return u, r.byte() == 2
+
+
 def since_correction(m):
     """clock of the last op36 that moved them, as the game says in each op2: the positions count from there"""
     v = rd_varint(m, 1)[0]
@@ -178,6 +194,9 @@ def ultra_script():
     return varint(int(u[16:], 16)) + varint(int(u[:16], 16)) if u else None
 
 
+BLOW, HIDDEN_BLADE, REACH = 70, 140, 2.25  # damage of the melee attack, of the slow one of the Assassins, and metres it reaches
+TORSO = "0000000312743AFF84B8EF74504F4CAB"
+EMOJIS = "77CAF215622A9CE80002F95881685FAF"  # the emojis that everybody has, for the buttons of the death screen
 HEAD = varint(0x2FC88BF3E) + varint(0x84B8EF74504F4CAB)  # area of the body that comes with the impact (torso = ...0312743AFF)
 RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
 TERM = float(os.environ.get("FR_TERM", "8"))  # if F is not pressed, back on their own this many seconds after dying, as in the original game
@@ -534,6 +553,13 @@ def _session(conn, log, pu, h, S):
         if not n:
             return
         h.health = max(0, h.health - n)
+        by, h.hit_by = h.hit_by, None
+        p = h.pos()
+        if by and p and h.health:  # before the health: the game takes this off by itself, and then it is told how much is left
+            j = S.scoreboard.J.get(by[0]) and S.scoreboard.sees(by[0], h)
+            if j:
+                up = lambda q: (q[0], q[1] + 1.2, q[2])
+                send(22, op22(j["i"], AGENT, *ef.paint.put(by[1], TORSO), up(by[2]), up(p), n, n), None)
         b = order_health(h.health)  # the health of the local player goes in its own confirmed order; op17 does not change it
         if b:
             send(3, b, f"op3 you are hit: health {h.health}")
@@ -644,7 +670,7 @@ def _session(conn, log, pu, h, S):
         device = ef.touches(u, d, S.ap)
         device == 2 and charge.add("SkillDestroyed")
         if not device:
-            rv.yours(u, d, weapon, what == "head", who=h)
+            rv.yours(u, d, weapon, what == "head", who=h, melee=what == "melee")
 
     player_weapon = [None, 0, None, []]  # the one picked up from the ground; time and message of its ammo; its attachments
 
@@ -803,6 +829,22 @@ def _session(conn, log, pu, h, S):
             before, e = menus.apply()
             before = given[0] or before
             deliver(before | {"loadout": None} if ed else before, e)
+
+    def strikes(m):
+        """the player's melee attack"""
+        u, slow = read_blow(m)
+        L = rv.targets(h.team) | ef.targets(S.ap, h.team)
+        p, t = h.pos(), time.time()
+        if u not in L or not h.lives() or not p or t < struck[0]:
+            return
+        struck[0] = t + 0.4
+        q = next((b.pos for b in rv.L if b.u == u), None) or next((b.pos() for b in S.H if b.u == u), None)
+        if q and math.dist(p, q) > REACH + 2:  # both have moved since: the game of each one sees the other a little late
+            return
+        log(f"[GAME] blow to {u}")
+        blow(u, HIDDEN_BLADE if slow else BLOW, "melee", hand[0])
+
+    struck = [0]
 
     def show_own():
         """the sheets of the own loadouts and which one is equipped, for the C menu"""
@@ -1016,6 +1058,7 @@ def _session(conn, log, pu, h, S):
                 scoreboard.stage(h.u, ALIVE)
                 if not ready:
                     show_own()
+                    send(513, varint(AGENT) + varint(ef.paint.put(EMOJIS)[0]), "op513 emojis for the death screen")
                     i = uid_table()
                     send(26, op26([SIDE]), "op26 side")
                     send(17, side(i), "op17 side")
@@ -1083,6 +1126,8 @@ def _session(conn, log, pu, h, S):
                 follows(m)
             except (ValueError, IndexError, TypeError, struct.error) as e:
                 log(f"[GAME] cannot read what the ability says: {e!r}")
+        elif started and m[:2] == b"\xc3\1":  # op195: a melee attack
+            strikes(m)
         elif started and m[:2] == b"\xdc\3":  # op476: the emoji with which they answer to their death
             scoreboard.reacts(h.u, *skills.read_reaction(m))
         elif started and m[:2] == b"\x81\2":  # op257: they start or stop holding the key at an object

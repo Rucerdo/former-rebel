@@ -9,7 +9,10 @@ Checked without the game only: tell us about anything that goes wrong.
 - **No more going back to the base.** After dying, the server could take you to your spawn when you had already been walking for up to nine seconds, if you had been aiming, sprinting or using something. Now it places you at once and only once.
 - **Devices break.** Turrets, Spiderbots and drones now show how they are destroyed and go away: the game did not believe the health that the server told it. Bullets that pass through one always count.
 - **Bots are more like people.** Each has its own character. Badly hurt or with an empty magazine, they take cover and come back when they are well; they wait for you where you have gone out of sight, go for whoever brings down a teammate, look aside on the way, reload when nobody is looking, and shoot at the devices of the rivals.
-- The death screen has its countdown, and the emoji you answer with shows beside that kill for everybody. Bots answer too.
+- **Bots do not go through walls.** To go from one floor to another beside it, they jumped without looking at what was in between, and one in three times it was a wall. Now they only jump where a person fits: over a low wall or through a window.
+- **Red marks round the sight** show where the shots that hit you come from.
+- **The melee attack hurts**: 70, or 140 with the Hidden Blade of the Assassins held down.
+- The death screen has its countdown, and the emoji you answer with shows beside that kill for everybody. The buttons to choose it have their pictures. Bots answer too.
 - **No more jerks.** The server told the game a wrong time with every movement, and the game kept correcting itself: it has been so since the first version. The bots and the other players also move smoothly now, at the pace the game expects, whatever the connection does. And when the game takes the whole processor, the server no longer falls behind: it goes first, and writing its log no longer makes the match wait.
 - Drones and other small devices can be shot down: hits on them did not count. The game now shows the health each device has left.
 - The drones that fly are only stopped by walls: they used to end where nobody can walk.

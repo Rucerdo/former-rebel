@@ -424,7 +424,7 @@ class Effects:
             if c.aim.reaches(x) and not any(
                 e.side(k) != self.side(c) and k.what == "barrier" and crosses(eye, b.pos, k.pos, 5, k.yaw) for e in self.active for k in e.C
             ):
-                self.blow(b, round(damage(x)), c.what, c.by)
+                self.blow(b, round(damage(x)), c.what, c.by, c.pos)
 
     def points(self, c, b, at, ready, t):
         """the same, for the game to draw it"""
@@ -1072,11 +1072,12 @@ class Effects:
         L = [b for b in T if math.dist(b.pos, p) < r and (not sees or not n or n.reaches(p, b.pos))]
         return sorted(L, key=lambda b: math.dist(b.pos, p))
 
-    def blow(self, b, d, what, by=None):
+    def blow(self, b, d, what, by=None, fires_from=None):
+        """fires_from = the device, when it fires"""
         if by:
-            by.con = MODEL.get(what)
+            by.con, by.fires_from = MODEL.get(what), fires_from
             b.give(d if b.bot else max(1, round(d * 0.6)), by)
-            by.con = None
+            by.con = by.fires_from = None
             return  # you lose a bit less: no animation warns you
         self.rv.yours(b.u, d, MODEL.get(what), ability_id=self.ability_id.get(what), **({"who": self.me} if self.rv.room else {}))
 

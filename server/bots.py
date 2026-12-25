@@ -263,8 +263,10 @@ class Human:
             weapons.M4,
             False,
             None,
-        )  # their kills in a row; next notice for defending; what the last hit was made with and whether it was in the head
+            False,
+        )  # their kills in a row; next notice for defending; what the last hit was made with, whether it was in the head, the ability, and whether it was a blow
         self.attacker = None
+        self.hit_by = None  # until it is told to their game: (who, weapon, from where)
         self.touched = {}  # where whoever just hit them is; who hit them and when
         self.announcer = self.medals = self.ultra = None
         self.hidden = lambda bot: False
@@ -305,7 +307,7 @@ class Bot:
         self.plan = 0
         self.seen = 0
         self.aim_at = None
-        self.con = None
+        self.con = self.fires_from = None  # the ability it kills with, and the device that fires for it
         self.bomb = time.time() + random.uniform(8, 35)
         self.hunt = self.patrol = self.zone = self.side = None  # target = (key, position, blow); seen = since when they see it
         self.alert = None  # (where something was heard, until when it looks there)
@@ -942,7 +944,8 @@ class Bots:
         """a spot of the zone where one can stand: the middle of some is over an object"""
         if "footing" not in z:
             z["footing"] = z["pos"]
-            if self.nav and self.nav.ground(z["pos"])[0] is None:
+            i = self.nav and self.nav.ground(z["pos"])[0]
+            if self.nav and (i is None or i in self.nav.traps):
                 z["footing"] = self.nav.nearest(z["pos"], lambda p: inside(z, p)) or z["pos"]
         return z["footing"]
 
@@ -979,11 +982,18 @@ class Bots:
         for h in self.H:
             p = h.pos() if h.team != b.team and h.lives() else None
             if p:
-                o.append((h.u, p, lambda d, q, h=h: (setattr(h, "attacker", q.pos), h.wound(d))[1] and self.note_down(q.u, h.u)))
+                o.append((h.u, p, lambda d, q, h=h: self.hits(q, h, d)))
         for x in self.L:
             if x.team != b.team and x.alive():
                 o.append((x.u, x.pos, lambda d, q, x=x: x.blow(d, q.pos, q.u) and self.falls(x, q)))
         return o
+
+    def hits(self, q, h, d):
+        """bot q hits player h, itself or with a device of its own"""
+        h.attacker = q.pos
+        h.hit_by = q.u, q.con or q.weapon, q.fires_from or q.pos
+        if h.wound(d):
+            self.note_down(q.u, h.u)
 
     def heard(self, team, pos):
         """a shot of that team: the bots of the other one that are near turn round"""
@@ -1013,7 +1023,12 @@ class Bots:
         for h in self.H:
             if h.medals:
                 m = h is k
-                h.medals.kill(m, math.dist(where, h.pos() or where) if m and where and not h.is_mine[2] else None, m and h.is_mine[1], h.streak + 1 if m else 0)
+                h.medals.kill(
+                    m,
+                    math.dist(where, h.pos() or where) if m and where and not h.is_mine[2] and not h.is_mine[3] else None,
+                    m and h.is_mine[1],
+                    h.streak + 1 if m else 0,
+                )
         if k:
             k.streak += 1
             z = next((z for z in self.zones.Z if inside(z, where)), None)
@@ -1040,6 +1055,7 @@ class Bots:
                 bool(k) and k.is_mine[1],
                 where,
                 k.is_mine[2] if k else None,
+                bool(k) and k.is_mine[3],
             )
             F.add_up(killer, kills=1, points=p)
             F.add_up(dies, deaths=1)
@@ -1098,10 +1114,10 @@ class Bots:
         if self.scoreboard:
             self.scoreboard.add_up(u, points=POINTS[what] * times)
 
-    def yours(self, u, d, weapon=None, head=False, ability_id=None, who=None):
+    def yours(self, u, d, weapon=None, head=False, ability_id=None, who=None, melee=False):
         """a player (who; the first one if not said) has hit agent u. None = it is neither a bot nor another player"""
         k = who or self.H[0]
-        k.is_mine = (weapon or weapons.M4, head, ability_id)
+        k.is_mine = (weapon or weapons.M4, head, ability_id, melee)
         x = next((b for b in self.L if b.u == u), None)
         v = None if x else self.human(u)
         a = x or v
@@ -1116,6 +1132,7 @@ class Bots:
                     self.pvp.falls(x.team)
         elif v.lives():
             v.attacker = k.pos()
+            v.hit_by = k.u, weapon or weapons.M4, k.pos()
             v.touched[k.u] = time.time()
             if v.wound(d):
                 self.note_down(k.u, v.u)

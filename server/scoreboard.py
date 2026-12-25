@@ -68,7 +68,7 @@ def uid_bytes(u):
     return varint(int(u[16:], 16)) + varint(int(u[:16], 16))
 
 
-def op34(event, killer, dies, weapon, head=False, pos=(0, 0, 0), ability_id=0):
+def op34(event, killer, dies, weapon, head=False, pos=(0, 0, 0), ability_id=0, melee=False):
     """a kill, for the feed at the top right and the death screen. killer, dies = sheets (index, team, identity);
     event = index of a new UID per kill (the game keeps the history with it); weapon = index of the model (player_weapon_*, not the instance). Whoever kills themselves shows without a name in front
     """
@@ -83,7 +83,7 @@ def op34(event, killer, dies, weapon, head=False, pos=(0, 0, 0), ability_id=0):
         + varint(dies["i"])
         + varint(ability_id)
         + varint(weapon)
-        + b"\0\0\0\0\0"
+        + (b"\0\0" + zz(4) + b"\0\0\0" if melee else b"\0\0\0\0\0")
         + bytes([bool(head)])
         + b"\0"
     )
@@ -153,7 +153,7 @@ class Scoreboard:
             self.J[uid][a] += b
         self.send_to(uid)
 
-    def kill(self, killer, dies, weapon, head=False, pos=None, ability_id=None):
+    def kill(self, killer, dies, weapon, head=False, pos=None, ability_id=None, melee=False):
         """ability_id = definition of the ability that kills, instead of the weapon"""
         if not self.uid_table or killer not in self.J or dies not in self.J:
             return
@@ -164,8 +164,8 @@ class Scoreboard:
         stop(
             self.send,
             34,
-            lambda q: op34(i, self.sees(killer, q), self.sees(dies, q), 0 if ability_id else i + 1, head, pos or (0, 0, 0), i + 1 if ability_id else 0),
-            f"op34 {self.J[killer]['title']} kills {self.J[dies]['title']}" + (" in the head" if head else ""),
+            lambda q: op34(i, self.sees(killer, q), self.sees(dies, q), 0 if ability_id else i + 1, head, pos or (0, 0, 0), i + 1 if ability_id else 0, melee),
+            f"op34 {self.J[killer]['title']} kills {self.J[dies]['title']}" + (" in the head" if head else " with a blow" if melee else ""),
         )
 
     def reacts(self, dies, emoji, event=None):

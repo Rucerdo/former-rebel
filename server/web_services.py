@@ -95,6 +95,7 @@ PARAMETERS = {
         "enableMatchmaking": True,
         "enableCustomGames": True,
         "enablePracticeZone": True,
+        "customizableEmojis": True,
     },
     "battlecat-customSettings": {},
     "battlecat-liveEventSettings": {"activeEvents": []},
