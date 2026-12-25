@@ -37,6 +37,9 @@ Checked without the game only: tell us about anything that goes wrong.
   - BioVida Boost heals those near when it is used, wherever they go, until they are hit. Medico Supremo gives more health than usual to those inside, and nobody dies while they put it down.
   - The Killstar keeps firing: before, the game put it away after five seconds. It takes 120 with each shot, is paid with health and heals when it stops. The Saw Launcher works: its saws go through people and bounce, weaker each time.
   - The bubble of the AEGIS is no longer there twice, and its shotgun fires when you fire. The Intel Suit warns whoever it detects. The defence stops abilities in the air too, but not through walls. Bullets do not break the Shock Wire: blows, blasts and EMPs do.
+  - The other players see the saws and the grenades of the M79, not only who fires them. Saws climb steps and slopes, and bounce on anything higher.
+  - The mine hurts less whoever crouches or slides. The bubble of the AEGIS takes much less from the Purifier and the Killstar. Bringing somebody down with the Hidden Blade starts the time of Eagle Vision again.
+  - Putting the Killstar away without firing no longer leaves you unable to heal by yourself.
   - Fire goes on burning for a while, is seen on the screen, and nobody heals by themselves meanwhile. Healing by yourself starts after 4 seconds, and is faster.
 - An ability comes back counting from when its effect ends, and one that you ready and put away is not lost.
 

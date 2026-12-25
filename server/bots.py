@@ -1069,6 +1069,8 @@ class Bots:
                 )
         if k:
             k.streak += 1
+            if k.is_mine[3] and hasattr(k, "ef"):
+                k.ef.refreshes()
             z = next((z for z in self.zones.Z if inside(z, where)), None)
             B = []
             if x and x.seen and x.aim_at and x.aim_at[0] != k.u:

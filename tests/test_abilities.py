@@ -160,10 +160,11 @@ time.sleep(0.2)
 assert len(fired) == 2, fired
 
 # each saw starts a script that says where it leaves and where to
-s, x = uid_wire(tables.load("scripts")["skill_buzzsaw_trajectory"]), len(a.M)
+s, x, y = uid_wire(tables.load("scripts")["skill_buzzsaw_trajectory"]), len(a.M), len(b.M)
 where = skills.landing((at[0], at[1] + 1.4, at[2]), (0, 0, 0), effects.SAW)
 a.send_to(b"\x28" + SELF + s + bytes(2) + uid_wire(name()) + bytes(2) + b"\1" + skills.text("SkillScriptDeployInfoDataType") + skills.text(where) + bytes(5))
 time.sleep(0.2)
+assert 40 in since(a, x) and 40 in since(b, y), (since(a, x), since(b, y))  # everybody sees it
 assert A.ef.before.get("a saw") and not A.ef.expected - {"hijack"} and ta.is_alive(), R[-4:]
 
 # the Killstar: every shot costs health, and each burst is answered once

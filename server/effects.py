@@ -10,6 +10,7 @@ import types
 
 from server import devices, passives, scripts, skills
 from server.announcer import BLOCKED, DEVICE, DRONE, HEALED, SHIELD, TURRET
+from server.bot_moves import CROUCHES, SLIDES
 from server.bots import SELF
 from server.scoreboard import stop, varint
 from server.scripts import DUST, EXPLOSION, MARK, WEAPON
@@ -93,6 +94,7 @@ MINE_WAITS, MINE_JUMPS, MINE_ORPHAN = (
     9982,
 )  # nodes of the mine: asked every second; when somebody steps near; when its owner dies
 ARMS, STEPS, HOPS = 1.75, 3, (0.75, 1.5)  # the mine: seconds until it works, metres at which it goes off, and the seconds and metres of its hop
+CROUCHED = 25  # and what it takes from whoever is crouching: it explodes at the height of the head
 CLOUD, TALL, LINGERS = 4.5, 3, 10  # of the smoke: radius, height and seconds
 BLAST = {  # least and most damage, and between which distances it goes from one to the other
     "frag": (35, 140, 0.75, 6),
@@ -159,6 +161,7 @@ HOLD = {
     "swarm": 500,
 }  # health of the devices of the rivals: they can be shot down
 SHOT_AT = ("turret", "drone", "incendiary", "spider", "defence", "remedy")  # the bots shoot at these
+THROUGH = {"purifier": 0.15, "killstar": 0.2}  # what is left for the bubble of the AEGIS of the damage of these
 DOME = 1500  # what the bubble of the Aegis takes before it breaks
 FLAME = (12, 10, 30)  # the Purifier: reach, half angle and damage every tenth of a second
 FUEL = 12  # seconds of fire
@@ -342,7 +345,7 @@ class Effects:
             elif what == "purifier":
                 self.flames = [None, 0, False]
             elif what == "killstar":
-                self.star = types.SimpleNamespace(run=self.latest, first=None, last=0, burst=False, heals=t)
+                self.star = types.SimpleNamespace(run=self.latest, began=t, away=False, first=None, last=0, burst=False, heals=t)
             elif what in COOLDOWN and what != "m79":  # a field or the Hijack
                 self.expected.add(what)
                 self.after(10, lambda: self.forgotten(what))
@@ -943,6 +946,10 @@ class Effects:
             self.flames[1] = t + 0.1
             reach, half, damage = FLAME
             for b in self.ahead(reach, half):
+                ef = getattr(getattr(b, "person", None), "ef", None)
+                if ef and ef.dome > 0:  # the bubble stops the fire
+                    ef.dome -= damage * THROUGH["purifier"]
+                    continue
                 self.blow(b, damage, "purifier")
                 self.sets_fire(b, "purifier")
 
@@ -980,7 +987,8 @@ class Effects:
         if s.burst and t > s.last + 0.25:
             s.burst = False
             self.tells_star(1)
-        if s.first and t > s.first + STAR[2] + 1 or not self.me.lives():
+        away = s.away and (s.first or t > s.began + 2)  # at first the game may still name the weapon of before
+        if away or s.first and t > s.first + STAR[2] + 1 or not self.me.lives():
             self.star = None
         elif t >= s.heals and self.me.health < 100:
             s.heals = t + 0.2
@@ -1012,7 +1020,7 @@ class Effects:
                     self.blow(b, damage, "saw")
             turned = [k for k in range(3) if k in (n.walls.hits(c.pos, q) if n and n.walls else ())]
             floor = n and n.ground(q, 0.5)
-            if floor and floor[0] is not None and q[1] < floor[1][1] + 0.1 and c.v[1] < 0:
+            if floor and floor[0] is not None and -0.6 < q[1] - floor[1][1] < 0.1 and c.v[1] <= 0.02:  # steps and slopes, not ledges
                 c.v[1] = 0.02  # it slides along the ground
                 q[1] = floor[1][1] + 0.15
                 turned = [k for k in turned if k != 1]
@@ -1381,12 +1389,24 @@ class Effects:
         for b in self.enemies(p, reach):
             x = math.dist(b.pos, p)
             if x < 2 or not self.rv.nav or self.rv.nav.reaches(p, b.pos):
-                self.blow(b, self.shrapnel(what, x), what)
+                self.blow(b, CROUCHED if what == "landmine_p" and self.crouches(b) else self.shrapnel(what, x), what)
         q = self.me.pos()
         wound = getattr(self.me, "wound", None)
         if q and wound and math.dist(q, p) < reach and wound(self.shrapnel(what, math.dist(q, p))) and getattr(self.rv, "scoreboard", None):
             self.rv.scoreboard.kill(self.u, self.u, MODEL.get(what), ability_id=self.ability_id.get(what))
             self.rv.scoreboard.add_up(self.u, deaths=1)  # you killed yourself
+
+    def crouches(self, b):
+        """low enough for a mine to explode over their head"""
+        h = getattr(b, "person", None)
+        moves = getattr(getattr(b, "bot", None) or b, "moves", None)
+        return (h.posture() if h and hasattr(h, "posture") else getattr(moves, "state", 0)) in (CROUCHES, SLIDES)
+
+    def refreshes(self):
+        """the Hidden Blade has brought somebody down: the Eagle Vision begins again"""
+        for c in self.C:
+            if c.what == "eagle" and not c.cut and c.ended > self.watch():
+                c.ended = self.watch() + skills.FIELD["eagle"].lasts
 
     def explode_from(self, c):
         """the one of a bot: to its enemies, and to the player if the bot is a rival"""
@@ -1444,8 +1464,8 @@ class Effects:
         """they take out another weapon: the Flash Shield goes away, and so does what was ready and has not been thrown"""
         if self.ready and weapon != skills.object_of(EQUIP[self.ready]):
             self.after(1.5, lambda what=self.ready: self.put_away(what))
-        if self.star and self.star.first and weapon != KILLSTAR:
-            self.star = None
+        if self.star:
+            self.star.away = weapon != KILLSTAR
         for c in self.C:
             if c.what == "flash" and self.watch() > c.t + 2 and weapon not in (skills.SIDEARM, skills.SHIELD["flash"][1]):
                 c.ended = 0
@@ -1574,7 +1594,7 @@ class Effects:
         c.clock = max(c.__dict__.get("clock", 1) + 1, round((self.watch() - c.t) * 1000) + 2)
         self.send(17, devices.left(c.i, health, c.clock), f"op17 device {c.i} has {health} left")
 
-    def touches(self, u, d, uid, by=None, melee=False):
+    def touches(self, u, d, uid, by=None, melee=False, star=False):
         """you hit a device of a rival. 2 = and you break it. by = (weapon, where it hits)"""
         e, c = next(((e, c) for e in self.active for c in e.C if u == (uid.get(c.i) if c.i is not None else self.called(c))), (None, None))
         if not c:
@@ -1583,6 +1603,7 @@ class Effects:
             return 1
         if c.what == "aegis":  # what hits its owner counts too
             c.health = e.dome
+            d *= THROUGH["killstar"] if star else 1
         c.health -= d
         if c.what == "aegis":
             e.dome = c.health

@@ -382,9 +382,7 @@ class Room:
         self.rv.room = True
         self.rv.fresh = self.fresh
         self.minimap = self.rv.minimap = passives.Minimap(self.rv, lambda h, op, b: h.send_out(op, b))
-        nobody = types.SimpleNamespace(
-            pos=lambda: None, yaw=lambda: 0, lives=lambda: False, healing=lambda n: None, extra=lambda n: None, team=1, u="", attacker=None
-        )
+        nobody = types.SimpleNamespace(pos=lambda: None, yaw=lambda: 0, lives=lambda: False, healing=lambda n: None, team=1, u="", attacker=None)
         self.E = []
         self.efb = self.effects(nobody, None)  # abilities and grenades of the bots
         self.show = self.pvp.show = mvp.Show(self)

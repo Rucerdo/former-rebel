@@ -919,6 +919,36 @@ run_for(ef, 0.1)
 ef.blow_up(list(ef.C[0].pos), "frag")
 assert ef.C[0].health == E.HOLD["turret"] - 140
 
+# a mine takes less from whoever is crouching; the Hidden Blade makes the Eagle Vision last; the Killstar put away without firing is over
+g, ef, q = mount((0, 0, 40))
+ef.launch(landmine, (0, 1.5, 0), (0, 0.0, 1))
+run_for(ef, 4)
+g.L[0].moves.state = E.CROUCHES
+g.L[0].pos = [0, 0, ef.C[0].pos[2] + 2]
+run_for(ef, 1)
+assert g.L[0].health == 100 - E.CROUCHED, g.L[0].health
+g, ef, q = mount((0, 0, 40))
+field(ef, "eagle")
+run_for(ef, 20)
+ef.refreshes()
+run_for(ef, 20)
+assert any(c.what == "eagle" for c in ef.C)
+run_for(ef, 6)
+assert not ef.C
+ef.use(D["killstar"])
+ef.draws(E.KILLSTAR)
+run_for(ef, 3)
+assert ef.star
+ef.draws("0" * 32)
+run_for(ef, 0.2)
+assert ef.star is None
+ef.use(D["killstar"])
+ef.draws("0" * 32)  # at once: it waits a little, and is over too
+run_for(ef, 1)
+assert ef.star
+run_for(ef, 2)
+assert ef.star is None
+
 # the bubble of the AEGIS and its shots, as a real match sent them
 bubble = bytes.fromhex(
     "ef020201d49c85cae4a891a258e5fa9288e19b1becfe85b7ee94b4de9301fe080201d49c85cae4a891a258e5fa9288e19b1becfe85b7ee94b4de9301fe0803bc0298029c0203"

@@ -592,6 +592,11 @@ def _session(conn, log, pu, h, S):
         if b:
             send(3, b, f"op3 you heal: health {h.health}")
 
+    def posture():
+        """what the body is doing, as in bot_moves.py"""
+        o = player_order[0] and room.read_order(player_order[0])
+        return o and skills.Reader(o[2]).number()
+
     def spends(n):
         """the player pays with health; it never kills them"""
         if not alive or death[0] or h.health <= 1:
@@ -623,6 +628,7 @@ def _session(conn, log, pu, h, S):
     h.healing = healing
     h.tops = tops
     h.spends = spends
+    h.posture = posture
     h.announcer, h.medals = Announcer(send), Medals(send, uid_table)
     with S.k:
         ef = h.ef = S.effects(h, h)
@@ -697,7 +703,7 @@ def _session(conn, log, pu, h, S):
                 recharge(effects.EQUIP["hijack"], effects.COOLDOWN["hijack"] if good else effects.MISSED)
 
     def blow(u, d, what, weapon=None, at=None):
-        device = ef.touches(u, d, S.ap, at and weapon and (ef.paint.put(weapon)[0], at), what == "melee")
+        device = ef.touches(u, d, S.ap, at and weapon and (ef.paint.put(weapon)[0], at), what == "melee", weapon == KILLSTAR)
         device == 2 and charge.add("SkillDestroyed")
         if not device:
             rv.yours(u, d, weapon, what == "head", who=h, melee=what == "melee")
@@ -1134,6 +1140,7 @@ def _session(conn, log, pu, h, S):
             if saw:
                 ef.saw(*shot[1:])
                 shot = col = None
+                begun and ef.paint.goes_on("a saw", begun)  # everybody sees it
             if shot:
                 ef.grenade_path(begun and begun[2])
                 ef.launch(*shot, begun and begun[2])
@@ -1144,6 +1151,7 @@ def _session(conn, log, pu, h, S):
             if col and col[0] == M79:
                 ef.shoot([col[1][0], col[1][1] + EYES, col[1][2]])
                 col = None
+                begun and ef.paint.goes_on("a grenade of the M79", begun)
             refused = k and time.time() < ef.locked and U[1] in effects.DEF
             what = "saw" if saw else "grenade" if shot else ef.field(begun) if begun else None
             if k and not (saw or shot or refused):
