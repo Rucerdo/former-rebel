@@ -17,7 +17,7 @@ const SOCKETS = {
 let S = null;
 let C = null;
 let viewer = null;
-const V = { page: 'install', cell: 0, tab: 'skins', slot: null, own: null, password: '', servers: null, searching: '', online: null, idle: 0 };
+const V = { page: 'install', about: 'career', cell: 0, tab: 'skins', slot: null, own: null, password: '', servers: null, searching: '', online: null, idle: 0 };
 
 const faction = () => C.factions.find((f) => f.id === S.choice.faction);
 const loadout = () => S.loadouts.find((l) => l.number === S.choice.loadout) || S.loadouts[0];
@@ -119,7 +119,7 @@ function draw() {
 function drawTop() {
   const { name, avatar } = S.settings;
   const pages = PAGES.filter((page) => (C && S.ready) || page === 'install');
-  put($('#top'), [V.page, !!C, S.ready, C && [name, avatar, faction().id], S.newer, S.task.busy], () => [
+  put($('#top'), [V.page, !!C, S.ready, C && [name, avatar, faction().id, S.career.level], S.newer, S.task.busy], () => [
     ui.brand('FORMER REBEL'),
     h(
       'nav',
@@ -131,7 +131,7 @@ function drawTop() {
       h(
         'button.badge',
         { onclick: () => look({ page: 'profile' }) },
-        h('div', { style: { 'text-align': 'right' } }, name, h('span', {}, faction().name)),
+        h('div', { style: { 'text-align': 'right' } }, name, h('span', {}, `${t('career.level', { n: S.career.level })} · ${faction().name}`)),
         h('div.diamond' + (avatar ? '' : '.logo'), {}, face(avatar || faction().emblem, 256, name)),
       ),
   ]);
@@ -573,10 +573,80 @@ function abilityList(f, chosen) {
   return [f.abilities.map(one), f.abilities.length > 1 && both, ultra];
 }
 
+// ---------- level and statistics, only on this computer
+function playedTime(seconds) {
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? t('career.minutes', { n: minutes }) : t('career.hours', { n: ui.decimal(Math.round(minutes / 6) / 10) });
+}
+function career(c) {
+  const all = c.total;
+  const share = (n, of) => (of ? Math.round((100 * n) / of) + ' %' : '–');
+  const level = h(
+    'div.level',
+    {},
+    h('b', {}, c.level),
+    h(
+      'div',
+      {},
+      h('h2', {}, t('career.level', { n: c.level })),
+      h('div.gained', { role: 'progressbar', 'aria-valuenow': c.done, 'aria-valuemax': c.takes }, h('i', { style: { width: (100 * c.done) / c.takes + '%' } })),
+      h('p', {}, t('career.to_next', { done: ui.decimal(c.done), takes: ui.decimal(c.takes) })),
+    ),
+  );
+  if (!c.matches) return [level, h('p.empty', {}, t('career.empty'))];
+  const kills = all.kills || 0;
+  const figures = [
+    ['matches', ui.decimal(c.matches)],
+    ['won', share(c.won, c.won + c.lost)],
+    ['time', playedTime(all.seconds || 0)],
+    ['kills', ui.decimal(kills)],
+    ['deaths', ui.decimal(all.deaths || 0)],
+    ['ratio', ui.decimal(Math.round((100 * kills) / Math.max(1, all.deaths || 0)) / 100)],
+    ['assists', ui.decimal(all.assists || 0)],
+    ['zones', ui.decimal(all.zones || 0)],
+    ['heads', share(all.heads || 0, kills)],
+    ['streak', ui.decimal(all.streak || 0)],
+  ];
+  const guns = c.weapons.filter(([uid]) => C.weapons[uid]);
+  const result = (m) => (m.won === null ? (m.finished ? 'drawn' : 'left') : m.won ? 'victory' : 'defeat');
+  const row = (m) =>
+    h(
+      'div.match.' + result(m),
+      {},
+      h('b', {}, t('career.' + result(m))),
+      h('span', {}, [ui.has('mode.' + m.mode) && t('mode.' + m.mode), C.maps.find((x) => x.id === m.map)?.name].filter(Boolean).join(' · ')),
+      h('span', { title: t('career.kda') }, `${m.kills} / ${m.deaths} / ${m.assists}`),
+      h('span', {}, t('career.xp', { n: ui.decimal(m.xp) })),
+    );
+  const forget = async () => {
+    if (await ui.question(t('career.forget'), t('career.forget_about'), { yes: t('career.forget') })) ask('forget');
+  };
+  return h('div.scroll', { 'data-scroll': 'career' }, [
+    level,
+    h(
+      'dl.figures',
+      {},
+      figures.map(([key, value]) => h('div', {}, h('dt', {}, t('career.' + key)), h('dd', {}, value))),
+    ),
+    guns.length > 0 && [
+      h('h3', {}, t('career.weapons')),
+      h(
+        'div.guns',
+        {},
+        guns.map(([uid, n]) => h('div', {}, h('b', {}, C.weapons[uid].name), h('span', {}, ui.plural('career.with', n)))),
+      ),
+    ],
+    h('h3', {}, t('career.latest')),
+    h('div.matches', {}, c.latest.slice(0, 10).map(row)),
+    h('p', {}, t('career.only_here')),
+    h('button.secondary', { disabled: opened(), onclick: forget }, t('career.forget')),
+  ]);
+}
+
 // ---------- profile
 function profile(place) {
   if (!place.children.length) {
-    place.append(h('section.p-profile', {}, h('div.me'), h('div.column')));
+    place.append(h('section.p-profile', {}, h('div.me'), h('div.about', {}, h('div.tabs-of'), h('div.column'))));
     if (!V.avatars && S.pictures)
       ask('avatars').then((answer) => {
         V.avatars = answer.pictures || [];
@@ -593,6 +663,13 @@ function profile(place) {
       field(t('ui.language'), ui.languages()),
     ];
   });
+  const kinds = [
+    ['career', t('career.title')],
+    ['avatar', t('profile.avatar')],
+  ];
+  put($('.tabs-of', place), [V.about], () => tabs(kinds, V.about, (about) => look({ about })));
+  const column = $('.column', place);
+  if (V.about === 'career') return put(column, [S.career, opened()], () => career(S.career));
   const button = (picture) => {
     const image = photo(null, 0);
     image.loading = 'lazy';
@@ -600,8 +677,7 @@ function profile(place) {
     const pick = () => ask('settings', { avatar: picture === avatar ? '' : picture });
     return h('button', { ...pressed(picture === avatar), 'aria-label': t('profile.avatar'), onclick: pick }, image);
   };
-  put($('.column', place), [V.avatars, avatar], () => [
-    h('h2', {}, t('profile.avatar')),
+  put(column, [V.avatars, avatar], () => [
     S.pictures ? h('div.scroll', { 'data-scroll': 'avatars' }, h('div.avatars', {}, (V.avatars || []).map(button))) : offer('profile.no_avatars'),
   ]);
 }
@@ -653,6 +729,7 @@ function install(place) {
           select(whenToLook, updates, (v) => ask('settings', { updates: v }), { off: task.busy, label: t('update.look') }),
         ),
     ),
+    !ready && pictures && h('p.note', {}, t('pictures.note')),
     h('p.version', {}, [S.version && t('update.version', { version: S.version }) + '. ', t('install.unofficial')]),
   ]);
   const step = (x) =>

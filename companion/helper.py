@@ -103,6 +103,8 @@ class Helper:
             with open(NOTICE, "w", encoding="utf-8") as f:
                 f.write(str(d["notice"])[:120])
             log_line("NOTICE", str(d["notice"])[:120])
+        if isinstance(d.get("career"), dict):
+            self.adds_up(d["career"])
         if d.get("script") in SCRIPTS:
             launch(d["script"], *[int(x) for x in d.get("a", [])][: SCRIPTS[d["script"]]])
         layer = str(d.get("layer") or "")
@@ -147,6 +149,17 @@ class Helper:
             if "loadouts" in d:
                 self.seen[1] = p.loadouts
                 loadouts.store(p.loadouts)
+
+    def adds_up(self, r):
+        """the match is over: what it has given, on the screen for a moment"""
+        from companion import career
+        from launcher.i18n import t
+
+        x = career.add(r)
+        if x:
+            log_line("CAREER", *x)
+            with open(NOTICE, "w", encoding="utf-8") as f:
+                f.write(t("career.new_level" if x[2] else "career.gained", xp=x[0], level=x[1]))
 
     def orders(self):
         if not os.path.exists(ORDERS):

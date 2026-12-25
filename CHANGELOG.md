@@ -7,6 +7,10 @@ Checked without the game only: tell us about anything that goes wrong.
 **After updating, press Install again**: there are new lists, those of the emojis and of the final scenes, and the picture of the smoke grenade. It takes a few minutes.
 
 - **No more going back to the base.** After dying, the server could take you to your spawn when you had already been walking for up to nine seconds, if you had been aiming, sprinting or using something. Now it places you at once and only once.
+- **Nor out of nowhere.** When two shots hit you at the same instant and the second one killed you, the game did not find out: you went on playing for a few seconds, without anybody seeing you, and then you were taken to the base. Now it always finds out.
+- **Your level and your statistics**, in **Profile**: kills, deaths, headshots, best streak, your weapons and your latest matches. At the end of each match you see what it has given. They are only kept on your computer and unlock nothing.
+- **The pictures of the game come with the installation**, unless you choose **Without them**. They take 1.2 GB more; the page says so before starting.
+- If the game cuts a match, `state/run_game.log` says why, and the notes of the match before are kept (`*.previous.log`).
 - **Devices break.** Turrets, Spiderbots and drones now show how they are destroyed and go away: the game did not believe the health that the server told it. Bullets that pass through one always count.
 - **Bots are more like people.** Each has its own character. Badly hurt or with an empty magazine, they take cover and come back when they are well; they wait for you where you have gone out of sight, go for whoever brings down a teammate, look aside on the way, reload when nobody is looking, and shoot at the devices of the rivals.
 - **Bots do not go through walls.** To go from one floor to another beside it, they jumped without looking at what was in between, and one in three times it was a wall. Now they only jump where a person fits: over a low wall or through a window.

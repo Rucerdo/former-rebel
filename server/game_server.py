@@ -117,6 +117,9 @@ def since_correction(m):
     return (v >> 1) ^ -(v & 1)
 
 
+UNSAID = {7, 22, 28, 315, 524}  # messages that are sent without a note of their own: if the game cuts the match, they have to be in the log too
+
+
 def confirm_ability(m, n, seen_uids):
     """op40: the client tells that an ability starts (4 inline UIDs: owner, definition x2, execution). Sending it back confirms it; otherwise it is
     undone after a few seconds. The UIDs have the same bytes as in op26, so it is enough to add the new ones to the table (size n) and use their indices.
@@ -450,6 +453,8 @@ def _session(conn, log, pu, h, S):
             names[0] = len(NAMES)
             pu.send_to(names=dict(NAMES))  # before the game asks for them
         if L:
+            quiet = [f"{op}:{b[:60].hex()}" if op in UNSAID else str(op) for op, b in L if op not in (2, 3, 26, 36, 40)]
+            quiet and log("[GAME] sent " + " ".join(quiet))
             conn.settimeout(10)
             conn.sendall(b"".join(enc.feed(msg(op, b)) for op, b in L))
             conn.settimeout(0.02)  # what comes from the others has to go out even if this game sends nothing
@@ -516,12 +521,16 @@ def _session(conn, log, pu, h, S):
     player_clock = [0]  # highest time seen or sent
     moved = [None, 0]  # clock of the op36 that has just moved them, until the game counts from there, and when it was sent
     owed = [False]  # their health has changed and there was no order to say it with
+    told = [None]  # number of the order their health was last said with
 
     def order_health(v):
-        if not player_order[0]:
+        """the game only listens to the first health of each order: a second one, a moment later, waits for the next order. Otherwise whoever falls to
+        two shots at once goes on playing, without anybody seeing them, until they are taken to the spawn"""
+        n = room.first_clock(player_order[0])[0] if player_order[0] else None
+        if n is None or n == told[0]:
             owed[0] = True
             return None
-        owed[0] = False
+        owed[0], told[0] = False, n
         player_clock[0] += 1
         return heal(player_order[0], v, player_clock[0])
 
@@ -836,9 +845,11 @@ def _session(conn, log, pu, h, S):
 
     def back():
         """respawns with what was picked in the menus while dead"""
-        nonlocal spot, alive, delay
+        nonlocal spot, alive, delay, tp
         death[0] = 0
         spot = spawn_point()
+        store.drop()  # the spot before no longer counts, and this one not until they are placed on it
+        tp = None
         send(155, respawn(spot), "op155 respawn")
         alive = False
         hand[0] = None
@@ -961,7 +972,8 @@ def _session(conn, log, pu, h, S):
         elif a[0] == "health":
             if player_order[0] and alive:
                 h.health = v = int(a[1])
-                send(3, order_health(v), f"op3 health of the player {v}")
+                b = order_health(v)
+                b and send(3, b, f"op3 health of the player {v}")
                 death[0] or v or falls()
         elif a[0] == "match_state":
             pvp.begins()  # start from zero
@@ -1079,8 +1091,9 @@ def _session(conn, log, pu, h, S):
             if readable:
                 player_order[0] = m
                 player_clock[0] = max(player_clock[0], room.first_clock(m)[1])
-                if owed[0] and alive:
-                    send(3, order_health(h.health), f"op3 health {h.health}")
+                b = order_health(h.health) if owed[0] and alive else None
+                if b:
+                    send(3, b, f"op3 health {h.health}")
             h.inside and h.double.move_it(m, carries)
             a = move_ack(m, tp)
             if a:
@@ -1118,6 +1131,8 @@ def _session(conn, log, pu, h, S):
                     os.environ.get("FR_PREPARE", "1") == "1" and pu.send_to(prepare=spot[:3], layer=layer_of(S.arena))
         elif started and m[0] == 40 and os.environ.get("FR_CONFIRM", "1") == "1":  # ability: confirm it
             k = confirm_ability(m, uid_table(), seen_uids)
+            if k and k[0]:
+                send(26, k[0], "op26 ability")  # now: what comes next may add names of its own, and these would no longer be where they were said to be
             col = placing(m)
             begun = None if k else skills.read_start(m)
             if k and ef:  # index of the execution, to be able to end it (op37)
@@ -1162,8 +1177,6 @@ def _session(conn, log, pu, h, S):
             if not k and ultra_script() in [varint(int(d[16:], 16)) + varint(int(d[:16], 16)) for d in U[1:]]:
                 charge.used()  # the Ultras that place something only send the long op40
             if k:
-                if k[0]:
-                    send(26, k[0], "op26 ability")
                 if refused:
                     send(37, b"\2" + varint(AGENT) + varint(ef.latest[1]) + b"\0", "op37 no abilities for now")
                     return

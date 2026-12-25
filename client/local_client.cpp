@@ -382,6 +382,33 @@ static void Used(int i) {
         Log(m);
     }
 }
+// The game gives a name to what happens to it, and one of them is that it leaves a match: why, the message it was reading (a number of the
+// game) and what was wrong with it. That goes to local_client.log, which stays on this PC.
+static void LogEnd(const CONTEXT* c, const char* name) {
+    bool cut = strstr(name, "networkconnection.disconnect.01") != nullptr;
+    if (!cut && !strstr(name, "disconnect_from_game_server.01")) return;
+    char why[96] = "", detail[160] = "";
+    if (cut) {
+        // the text may be at the end of what can be read: then, less of it
+        for (int n = sizeof why - 1; n > 8 && !Read((void*)c->R15, why, n); n /= 2) why[0] = 0;
+        for (int n = sizeof detail - 1; n > 8 && !Read((void*)c->Rsi, detail, n); n /= 2) detail[0] = 0;
+        for (char* x = why; *x; ++x)
+            if (*x < 32 || *x > 126) *x = '?';
+        for (char* x = detail; *x; ++x)
+            if (*x < 32 || *x > 126) *x = '?';
+    }
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    char m[360];
+    if (cut)
+        _snprintf_s(m, sizeof m, _TRUNCATE, "%02d:%02d:%02d.%03d the game cuts the match: %s, message %u, %s", t.wHour, t.wMinute, t.wSecond,
+                    t.wMilliseconds, why, (unsigned)(c->R12 & 0xFFFF), detail);
+    else
+        _snprintf_s(m, sizeof m, _TRUNCATE, "%02d:%02d:%02d.%03d the game leaves the match, kind %u", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
+                    (unsigned)c->R15);
+    Log(m);
+    LogStack("  asked by", 0);
+}
 static LONG CALLBACK OnBreak(PEXCEPTION_POINTERS e) {
     DWORD code = e->ExceptionRecord->ExceptionCode;
     if (code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_ILLEGAL_INSTRUCTION) {
@@ -416,6 +443,7 @@ static LONG CALLBACK OnBreak(PEXCEPTION_POINTERS e) {
         // the name ends at NAME; reading a fixed length may run past it, which is harmless inside the program's data
         if (Read((void*)c->Rdx, b, sizeof b)) {
             b[95] = 0;
+            LogEnd(c, b);
             hit = strstr(b, NAME) && Read((void*)(c->R13 + 0x2a8), &v, 1) && v == 1;
         }
         if (hit) *(BYTE*)(c->R13 + 0x2a8) = 0;

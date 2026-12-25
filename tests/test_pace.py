@@ -100,7 +100,45 @@ time.sleep(0.1)
 (m,) = [m for o, m in a.M[x:] if o == 3 and m[0] == G.AGENT]
 assert f3(29, 0, 0) in m and rd_varint(m, 4)[0] >> 1 == a.k and zz(70) + b"\1\x7f\0" in m
 
+# two hits at once: the game only listens to the first health of each order, so the other goes with the next one
+healths = lambda x: [(rd_varint(m, 4)[0] >> 1, m[m.rindex(b"\1\x7f\0") - 2 : m.rindex(b"\1\x7f\0")]) for o, m in a.M[x:] if o == 3 and m[0] == G.AGENT]
+
+
+def soon(f):
+    """whether it happens in a while, however busy the computer is"""
+    t = time.time()
+    while not f() and time.time() - t < 3:
+        time.sleep(0.005)
+    return f()
+
+
+def another():
+    """an order, and the answer of the server to it"""
+    a.k += 1
+    n = sum(o == 36 for o, _ in a.M)
+    a.send_to(AIMS(a.k, (29, 0, 0)))
+    assert soon(lambda: sum(o == 36 for o, _ in a.M) > n)
+
+
+def settles():
+    """before the match they are taken to their place every now and then: right after it there is a while without that"""
+    since = a.since
+    while a.since == since:
+        another()
+    another()
+
+
+settles()
+x = len(a.M)
+A.wound(10), A.wound(10), A.wound(10)
+assert soon(lambda: [(n, h[-1:]) for n, h in healths(x)] == [(a.k, zz(60)[-1:])]), healths(x)
+another()
+assert A.health == 40 and soon(lambda: [(n, h[-1:]) for n, h in healths(x)][1:] == [(a.k, zz(40)[-1:])]), healths(x)
+another()
+assert len(healths(x)) == 2
+
 # hit by somebody: their game is told from where, and right after it the health
+settles()
 x = len(a.M)
 B.wound(1), setattr(A, "hit_by", (B.u, "F34855CA591AED8000012FFFE0DAEE06", (7, 0, 9), False)), A.wound(5)
 time.sleep(0.1)

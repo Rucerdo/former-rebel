@@ -58,6 +58,11 @@ def main():
         module("companion.watcher", game.pid, log="watcher.log")
         module("companion.helper", game.pid, os.environ.get("FR_SERVER") or "127.0.0.1", log="helper.log")
         print("ended with code", game.wait(), flush=True)
+        try:
+            with open(os.path.join(folder, "local_client.log"), errors="replace") as f:
+                print("what our library noted down in the game:", f.read(), sep="\n", flush=True)
+        except OSError:
+            pass
     finally:
         stop(server)
 

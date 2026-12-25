@@ -40,7 +40,7 @@ DEFAULTS = dict(
     master="",
     avatar="",
     updates=True,
-    pictures=False,
+    pictures=True,  # said on the page of the installation, with the room they take
 )
 
 
@@ -178,9 +178,9 @@ class Session:
                     return t("play.no_answer", server=server)
                 s["servers"] = ([server] + [x for x in s["servers"] if x != server])[:10]
                 save(s)
-            for old in (HELPER_LOG, SERVER_LOG):
+            for old in (HELPER_LOG, SERVER_LOG, RUN_LOG):
                 if os.path.exists(old):
-                    os.remove(old)
+                    os.replace(old, old.removesuffix(".log") + ".previous.log")  # that of the match before, to look into what went wrong in it
             self._reset()
             self.map = None if far(server) else chosen_map()
             self.process = run_game.module("launcher.run_game", log=os.path.basename(RUN_LOG), env=self._environment(s, address))

@@ -21,7 +21,7 @@ from server import admin, attachments, equipment, modes, mvp, passives, sight, t
 from server.bot_moves import EVERY
 from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op27, op32, op153, shot, zz
 from server.effects import HOLD, SHEET, Effects
-from server.match_state import NAMED, PREPARES, Match
+from server.match_state import ENDED, NAMED, PREPARES, Match
 from server.navigation import NavMesh
 from server.proxy import rd_varint, varint
 from server.scoreboard import Scoreboard, bot_account
@@ -537,12 +537,19 @@ class Room:
             h.ef.ground = []
             h.ef.outside()
         if h in self.H:
+            self.tells_career(h, False)
             self.H.remove(h)
             h.double.take_off()
             self.scoreboard.outside(h.u)
             self.share_out()
         self.log(f"[ROOM] {h.title} leaves ({len(self.J)} connected)")
         self.living = bool(self.J) and not self.over
+
+    def tells_career(self, h, finished):
+        """what they have done, for their own computer to add it up"""
+        w = self.pvp.winner() if finished else None
+        r = self.scoreboard.careers.of_match(h.u, self.scoreboard.J.get(h.u), self.mode, self.arena, finished, None if w is None else w == h.team)
+        r and h.pu.send_to(career=r)
 
     # --- running
     def run(self):
@@ -565,6 +572,9 @@ class Room:
         if self.pvp.stage != self.phase:
             new_one = self.pvp.stage == PREPARES and self.phase is not None
             self.phase = self.pvp.stage
+            if self.phase == ENDED:
+                for h in self.H:
+                    self.tells_career(h, True)
             if new_one:  # new match or new round: everybody to the spawn
                 for e in self.E:
                     e.outside()
@@ -606,6 +616,9 @@ class Room:
             for h in self.J:
                 admin.kick(h, "world", "")
             return
+        for h in self.H:
+            self.tells_career(h, False)  # it was left halfway
+        self.scoreboard.zero()
         self.mode, self.arena = mode, arena
         self.zones.take_off()
         self.show.ends()

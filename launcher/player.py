@@ -10,6 +10,7 @@ import time
 from concurrent import futures
 
 import paths
+from companion import career
 from launcher import assets, i18n, install, session, update, window
 from launcher.i18n import t
 from launcher.window import UserError
@@ -72,6 +73,8 @@ class Api:
             self.changed()
 
         if self.ready():
+            if not os.path.exists(assets.LIST):
+                self._want_pictures(False)  # it was installed without them, or they were left half done
             threading.Thread(target=read, daemon=True).start()
 
     def do_folder(self, d):
@@ -113,8 +116,6 @@ class Api:
             finally:
                 self.task["busy"] = False
                 self.steps(True)
-                if self.ready() and not os.path.exists(assets.LIST):
-                    self._want_pictures(False)  # they were left half done
                 self._read_game()
                 self.changed()
 
@@ -214,6 +215,7 @@ class Api:
             problem=self.assets.problem,
             version=self.version,
             leaving=self.leaving,
+            career=career.summary(),
             newer=self.newer and {k: self.newer[k] for k in ("version", "notes")},
         )
         if r["ready"]:
@@ -230,6 +232,14 @@ class Api:
                 **{k: choice.get(k) or {} for k in ("outfits", "skins")},
             )
         return r
+
+    def do_forget(self, d):
+        """the level and the statistics start from zero"""
+        if self.session.process:
+            raise UserError("install.game_open")
+        if os.path.exists(career.FILE):
+            os.remove(career.FILE)
+        self.changed()
 
     # --- choices
     def _choose(self, change):

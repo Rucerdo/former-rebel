@@ -42,6 +42,7 @@ TABLES = (
     ("gamefiles.nav", paths.data("nav", "himalaya.json.gz"), "install.reading_maps"),
     ("gamefiles.walls", paths.data("walls", "list.json"), "install.reading_maps"),
 )
+ROOM = 2 << 30  # what has to be free for the pictures: they end up being 1.2 GB
 PICTURES = ("launcher.prepare", assets.LIST, "install.reading_pictures")  # only if the player asks for them
 # what version 0.1.0 left on disk: a copy of the program as it is in memory, and what was worked out from it
 OLD_COPIES = (paths.data("module.bin"), paths.data("message_ids.json"), os.path.join(paths.ASSETS, "index.bin"))
@@ -322,6 +323,8 @@ def build_tables(folder, tell, pictures=False):
                 os.remove(file)
         paths.save_json(paths.data(TABLES_FILE), TABLES_VERSION)
     wanted = [x for x in ((*TABLES, PICTURES) if pictures else TABLES) if not os.path.exists(x[1])]
+    if PICTURES in wanted and shutil.disk_usage(paths.ROOT).free < ROOM:
+        raise Failure("install.no_room")
     program = read_program(folder, tell) if wanted else b""
     for module, file, text in wanted:
         tell(t(text))

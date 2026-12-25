@@ -6,6 +6,7 @@ import random
 import struct
 import time
 
+from server.career import Careers
 from server.op_names import MINE, NAMES
 
 
@@ -110,10 +111,12 @@ class Scoreboard:
     def __init__(self, send, uid_table=None):
         self.send, self.uid_table = send, uid_table
         self.J = {}
+        self.careers = Careers()
         self.last = {}  # {who died: index of that kill}, until they answer with an emoji
         self.another = []  # table() = op26 entries already sent
 
     def join_up(self, uid, i, title, team, ident):
+        uid in self.J or self.careers.begins(uid)
         self.J.setdefault(uid, dict(self.ZERO)).update(i=i, title=title, team=team, stage=ALIVE, ident=ident)
         self.send_to(uid)
         self.another = sorted(self.another + [(time.time() + x, uid) for x in (4, 9)])
@@ -144,6 +147,7 @@ class Scoreboard:
     def outside(self, uid):
         """left the match"""
         j = self.J.pop(uid, None)
+        self.careers.of.pop(uid, None)
         if j:
             self.send(35, op35(j["i"], j["team"], j["ident"], outside=True), f"op35 {j['title']} leaves")
 
@@ -161,6 +165,7 @@ class Scoreboard:
 
     def kill(self, killer, dies, weapon, head=False, pos=None, ability_id=None, melee=False, clock=None):
         """ability_id = definition of the ability that kills, instead of the weapon. clock = {who dies: the time of what comes next about them, for the rest under None}"""
+        self.careers.kill(killer, dies, weapon, head, bool(ability_id), melee)
         if not self.uid_table or killer not in self.J or dies not in self.J:
             return
         i = self.uid_table()
@@ -196,6 +201,7 @@ class Scoreboard:
         return [j | {"u": u} for u, j in sorted(self.J.items(), key=lambda x: (-x[1]["points"], -x[1]["kills"], x[1]["deaths"]))]
 
     def zero(self):
+        self.careers.restart(self.J)
         for u, j in self.J.items():
             j.update(self.ZERO)
             self.send_to(u)
