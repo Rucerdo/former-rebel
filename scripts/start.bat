@@ -1,15 +1,18 @@
 @echo off
 rem start.bat WINDOW|CONSOLE MODULE [ARGUMENTS]: opens one of the programs. If Python 3.13 is missing, it offers to install it.
-py -3.13 -c "" >nul 2>nul
-if not errorlevel 1 goto start
+rem The py of Python's own installer answers with a negative number, so "if errorlevel 1" does not see that it has failed
+py -3.13 -c "" >nul 2>nul && goto start
 echo.
 echo   Python 3.13 is missing. It is free and only has to be installed once.
 echo.
 choice /c YN /m "  Install it now"
 if errorlevel 2 exit /b
+py install 3.13 2>nul
+py -3.13 -c "" >nul 2>nul && goto start
 winget install -e --id Python.Python.3.13
+py -3.13 -c "" >nul 2>nul && goto start
 echo.
-echo   When it finishes, close this window and open the program again.
+echo   Close this window and open the program again.
 echo   If it could not be installed, download it from https://www.python.org
 echo.
 pause

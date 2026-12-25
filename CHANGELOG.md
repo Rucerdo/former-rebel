@@ -17,6 +17,11 @@ Playing:
 - Bots shoot their weapon at its real rate, damage and magazine, and reload. Their aim starts wide and settles while they keep you in sight. Hard is now really hard.
 - Abilities and grenades last, reach and hurt what they do in the game, and each ability takes its own time to come back. Among others: the frag waits 3.5 seconds, the EMP goes off where it lands and jams abilities and devices instead of freezing people, the incendiary drone leaves fire behind, three wires and two mines at a time, and devices have their real health.
 
+Launcher:
+
+- **Random map**, first in the list of maps, picks another one that fits the mode. The server window can shuffle its rotation.
+- With the new installer of Python and without version 3.13, the window closed at once without saying anything. Now it offers to install it and goes on by itself (#2).
+
 ## 0.1.1
 
 **After updating, press Install again.** It takes a few minutes. To play together, everybody needs this version: it does not understand 0.1.0.

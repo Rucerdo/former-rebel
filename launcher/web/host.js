@@ -239,6 +239,12 @@ function bots() {
 }
 
 // ---------- maps
+/** the same ones in another order */
+function shuffled(rows) {
+  const left = [...rows];
+  return rows.map(() => left.splice(Math.floor(Math.random() * left.length), 1)[0]);
+}
+
 function maps(place) {
   if (!place.children.length) place.append(h('section.p-maps', {}, h('div.column.left'), h('div.mosaic'), h('div.column.right')));
   const a = S.settings;
@@ -284,6 +290,7 @@ function maps(place) {
     h('div.scroll', { 'data-scroll': 'rotation' }, h('div.turns', {}, rotation.map(turn))),
     h('button.secondary', { disabled: rotation.some(isCurrent), onclick: rotate([...rotation, [c.mode, c.arena]]) }, t('host.add_this')),
     h('button.secondary', { onclick: rotate(fitting.map((m) => [c.mode, m.id])) }, t('host.all_maps')),
+    rotation.length > 1 && h('button.secondary', { onclick: () => set({ rotation: shuffled(rotation) }) }, t('host.shuffle')),
     rotation.length > 0 && h('button.secondary', { onclick: rotate([]) }, t('host.empty')),
   ]);
 }

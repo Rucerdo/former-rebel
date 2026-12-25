@@ -220,9 +220,15 @@ function play(place) {
   );
   const card = (m) => h('button.card', { ...pressed(m.id === S.map), onclick: () => ask('map', { map: m.id }) }, photo(m.picture, 600), h('b', {}, m.name));
   const fitting = C.maps.filter((m) => m.modes.includes(S.mode));
+  const others = fitting.filter((m) => m.id !== S.map);
+  const surprise = () => {
+    cards.listed = null; // it goes to the one that comes out
+    ask('map', { map: others[Math.floor(Math.random() * others.length)].id });
+  };
+  const random = others.length > 0 && h('button.card.random', { onclick: surprise }, h('i', { 'aria-hidden': true }, '?'), h('b', {}, t('play.random_map')));
   const sideways = (e) => (e.currentTarget.scrollLeft += e.deltaY);
   const cards = $('.cards', place);
-  put(cards, [S.map, S.mode, online], () => !online && h('div.shelf', { 'data-scroll': 'maps', onwheel: sideways }, fitting.map(card)));
+  put(cards, [S.map, S.mode, online], () => !online && h('div.shelf', { 'data-scroll': 'maps', onwheel: sideways }, random, fitting.map(card)));
   if (cards.listed !== S.mode + online) $('.card.on', cards)?.scrollIntoView({ inline: 'center', block: 'nearest' });
   cards.listed = S.mode + online;
   put($('.left', place), [S.mode, settings, off, V.servers, V.searching, V.online], () => {
