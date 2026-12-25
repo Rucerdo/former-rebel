@@ -40,6 +40,7 @@ TABLES = (
     ("gamefiles.build_data", paths.data("texts.json"), "install.reading_tables"),
     ("gamefiles.messages", paths.data("entry_messages.json"), "install.reading_messages"),
     ("gamefiles.nav", paths.data("nav", "himalaya.json.gz"), "install.reading_maps"),
+    ("gamefiles.walls", paths.data("walls", "list.json"), "install.reading_maps"),
 )
 PICTURES = ("launcher.prepare", assets.LIST, "install.reading_pictures")  # only if the player asks for them
 # what version 0.1.0 left on disk: a copy of the program as it is in memory, and what was worked out from it

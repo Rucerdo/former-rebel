@@ -96,6 +96,7 @@ IMPACT = {
 M79 = "D67852696024474E0002D00AF381C1B0"  # object carried by the op385 (the game reuses "missilerain")
 SPEED = 19
 GRAVITY = 14
+FALLS = 15  # metres under the last ground where something thrown is given up for lost
 
 
 def crosses(a, b, p, width, yaw):
@@ -371,6 +372,9 @@ class Effects:
             dt -= h
             c.v[1] -= GRAVITY * h
             q = [c.pos[k] + c.v[k] * h for k in range(3)]
+            if n and n.walls:
+                self.bounce(c, q, n)
+                continue
             i = None
             y = None
             if n:
@@ -396,6 +400,20 @@ class Effects:
                 q[1] = ground + 0.05
                 c.stop = True
             c.pos = q
+
+    def bounce(self, c, q, n):
+        """the same with the real walls: it goes to q, or bounces on what there is in between"""
+        for k in n.walls.hits(c.pos, q):
+            q[k] = c.pos[k]
+            c.stop |= c.what in STICKS or k == 1 and c.v[1] < 0
+            c.v[k] *= -0.3
+        i, y = n.ground(q, 0.1)
+        if i is not None:
+            c.newest = y[1]
+        if i is not None and q[1] <= y[1] + 0.05 or q[1] < c.__dict__.get("newest", c.pos[1]) - FALLS:
+            q[1] = c.newest + 0.05 if i is not None else q[1]
+            c.stop = True
+        c.pos = q
 
     def explode(self, c):
         p = c.pos
@@ -438,7 +456,7 @@ class Effects:
         reach = BLAST[what][3]
         for b in self.enemies(p, reach):
             x = math.dist(b.pos, p)
-            if x < 2 or not self.rv.nav or self.rv.nav.straight((p[0], b.pos[1], p[2]), b.pos):
+            if x < 2 or not self.rv.nav or self.rv.nav.reaches(p, b.pos):
                 self.blow(b, self.shrapnel(what, x), what)
         q = self.me.pos()
         wound = getattr(self.me, "wound", None)
@@ -455,7 +473,7 @@ class Effects:
         c.obj or self.paint(EXPLOSION, p)
         for _, q, blow in self.rv.enemies(b):
             x = math.dist(q, p)
-            if x < BLAST[c.what][3] and (x < 2 or not n or n.straight((p[0], q[1], p[2]), q)):
+            if x < BLAST[c.what][3] and (x < 2 or not n or n.reaches(p, q)):
                 blow(self.shrapnel(c.what, x), b)
         b.con = None
 
@@ -490,7 +508,7 @@ class Effects:
             else [b for b in self.rv.L if b.team != self.own_team and b.alive()]
             + [Prey(h.u, h.pos(), None, None, h.i) for h in self.rv.H if h.team != self.own_team and h.lives() and h.pos()]
         )
-        L = [b for b in T if math.dist(b.pos, p) < r and (not sees or not n or n.straight((p[0], b.pos[1], p[2]), b.pos))]
+        L = [b for b in T if math.dist(b.pos, p) < r and (not sees or not n or n.reaches(p, b.pos))]
         return sorted(L, key=lambda b: math.dist(b.pos, p))
 
     def blow(self, b, d, what, by=None):

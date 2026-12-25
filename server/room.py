@@ -17,7 +17,7 @@ import traceback
 import types
 
 import paths
-from server import admin, attachments, equipment, modes, tables, weapons
+from server import admin, attachments, equipment, modes, sight, tables, weapons
 from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op27, op32, op153, shot, zz
 from server.effects import Effects
 from server.match_state import PREPARES, Match
@@ -37,7 +37,9 @@ MAX_QUEUE = 30000  # unsent messages: that game cannot be followed any more
 def mesh_nav(arena):
     """navigation mesh of the map, or None if it has not been built (gamefiles/nav.py): then the bots walk in a straight line"""
     try:
-        return NavMesh(arena)
+        nav = NavMesh(arena)
+        nav.walls = sight.load(arena)
+        return nav
     except (OSError, ValueError, KeyError):
         return None
 

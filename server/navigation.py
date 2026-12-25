@@ -14,7 +14,12 @@ DIR = paths.data("nav")
 C = 4.0  # side of the search grid
 
 
+EYES, BODY, HEAD = 1.5, (1.1, 0.5), 1.6  # metres from the ground
+
+
 class NavMesh:
+    walls = None  # what stops bullets (sight.py), if it has been built
+
     def __init__(self, arena, folder=DIR):
         with gzip.open(os.path.join(folder, arena + ".json.gz"), "rt", encoding="ascii") as f:
             j = json.load(f)
@@ -142,6 +147,19 @@ class NavMesh:
                 return False
             f0, came_from, i = m[0], i, m[1]
         return False
+
+    def shows(self, a, b):
+        """somebody standing at a sees somebody standing at b, and can shoot them: the head or the body"""
+        if not self.walls:
+            return self.straight(a, b)
+        eyes = (a[0], a[1] + EYES, a[2])
+        return any(self.walls.clear(eyes, (b[0], b[1] + h, b[2])) for h in (HEAD, BODY[0]))
+
+    def reaches(self, p, b):
+        """a blast at p gets to somebody standing at b"""
+        if not self.walls:
+            return self.straight((p[0], b[1], p[2]), b)
+        return any(self.walls.clear((p[0], p[1] + 0.3, p[2]), (b[0], b[1] + h, b[2])) for h in BODY)
 
     def route_to(self, a, b, cap=None):
         """points from a to b (A* over triangles, then cutting corners), or None. cap = most metres to explore"""

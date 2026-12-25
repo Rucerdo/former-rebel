@@ -52,6 +52,7 @@ REACH = float(os.environ.get("FR_RIVAL_RANGE", "25"))  # metres at which they se
 RETURNS = float(os.environ.get("FR_RIVAL_RETURNS", "0"))  # seconds until respawn after dying; 0 = those of the mode, with time for the body to fall
 HEALS = 5  # seconds without being hit until its health comes back, as for a player
 HEARS = 22  # metres at which a shot makes them turn round
+UP_OR_DOWN = 14  # metres of difference in height at which they still look at somebody
 STANDS_BACK = {"Shotgun": 5, "SubMachinegun": 9, "SniperRifle": 26, "Rifle": 20}  # metres each weapon likes; 14 the rest
 PAUSES = ((1, 3), (0.25, 1.5), (0.25, 0.7))  # in a fight: chance of standing still instead of moving, and seconds. Easy, normal and hard
 DUCKS = (0.1, 0.4, 0.6)  # chance of crouching when standing still
@@ -515,14 +516,16 @@ class Bot:
         )
 
     def sees(self, me):
-        """sees it: near, ahead and in a straight line over walkable ground, or almost (a low obstacle is soon walked around)"""
+        """sees it: near, ahead and with nothing in between. Without the walls of the map, in a straight line over walkable ground, or almost"""
         d = math.dist(me, self.pos)
         nav = self.g.nav
-        if d > self.ranges or abs(me[1] - self.pos[1]) > 4:
+        if d > self.ranges or abs(me[1] - self.pos[1]) > (UP_OR_DOWN if nav and nav.walls else 4):
             return False
         g = (math.atan2(me[0] - self.pos[0], me[2] - self.pos[2]) - self.heading + math.pi) % (2 * math.pi) - math.pi
         if not self.seen and d > 5 and abs(g) > math.radians(75) and not self.hunt:
             return False  # not from behind, unless already looking for it
+        if nav and nav.walls:
+            return nav.shows(self.pos, me)
         if d < 2.5 or not nav or nav.straight(self.pos, me):
             return True
         c = nav.route_to(self.pos, me, 1.1 * d + 2) if d < 12 else None
@@ -658,7 +661,7 @@ class Bot:
         n = self.g.nav
         chance, lasts = PAUSES[LEVEL - 1]
         L = [n.random_point(self.pos, 6) for _ in range(4)] if n and random.random() >= chance else []
-        L = [q for q in L if q and abs(q[1] - self.pos[1]) < 1 and n.straight(self.pos, q, None, False) and n.straight(q, me)]
+        L = [q for q in L if q and abs(q[1] - self.pos[1]) < 1 and n.straight(self.pos, q, None, False) and n.shows(q, me)]
         if not L:
             self.rest = t + random.uniform(0.5, 1) * lasts
             self.ducks = d > 6 and random.random() < DUCKS[LEVEL - 1]

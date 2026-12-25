@@ -13,6 +13,7 @@ Playing:
 - Zone Control: three teammates take a zone three times as fast, and leaving it no longer loses what was done.
 - You come back sooner after dying in Domination and Occupy.
 - Bots move like players: they sprint, slide, jump, crouch and move sideways while they shoot, and their legs go where they go. They turn round at a shot nearby, warn each other, get their health back after a while and defend a zone that is being taken. Some stay to guard, others come round the side.
+- Bots see and shoot with the real walls of each map in between: they no longer hit you through a wall, and they do see you over a low one. Blasts are stopped by walls too, and what is thrown bounces on them.
 - Bots shoot their weapon at its real rate, damage and magazine, and reload. Their aim starts wide and settles while they keep you in sight. Hard is now really hard.
 - Abilities and grenades last, reach and hurt what they do in the game, and each ability takes its own time to come back. Among others: the frag waits 3.5 seconds, the EMP goes off where it lands and jams abilities and devices instead of freezing people, the incendiary drone leaves fire behind, three wires and two mines at a time, and devices have their real health.
 
