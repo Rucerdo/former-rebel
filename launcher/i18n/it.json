@@ -20,6 +20,7 @@
   "unit.minutes": "{n} min",
   "unit.metres": "{n} m",
   "play.random_map": "Mappa casuale",
+  "play.random_about": "Una mappa diversa ogni volta che premi Gioca o Cambia partita. Scegli una mappa per disattivarlo.",
   "play.play": "Gioca",
   "play.where": "Dove",
   "play.this_computer": "Su questo PC",

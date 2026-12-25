@@ -20,6 +20,7 @@
   "unit.minutes": "{n} min",
   "unit.metres": "{n} m",
   "play.random_map": "Zufällige Karte",
+  "play.random_about": "Jedes Mal eine andere Karte, wenn du Spielen oder Partie wechseln drückst. Wähle eine Karte, um es auszuschalten.",
   "play.play": "Spielen",
   "play.where": "Wo",
   "play.this_computer": "Auf diesem PC",

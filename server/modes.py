@@ -128,6 +128,11 @@ def closest(mode, arena):
     return arena if fits(mode, arena) else next(a for a in MAPS if fits(mode, a))
 
 
+def surprise(mode, arena):
+    """another map of that mode, at random; the same one if there is no other"""
+    return random.choice([a for a in MAPS if fits(mode, a) and a != arena] or [arena])
+
+
 def same_world(a, b):
     """the game only loads another world when it joins a match"""
     return MAPS[a]["world"] == MAPS[b]["world"]

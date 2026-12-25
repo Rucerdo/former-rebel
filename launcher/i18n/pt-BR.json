@@ -20,6 +20,7 @@
   "unit.minutes": "{n} min",
   "unit.metres": "{n} m",
   "play.random_map": "Mapa aleatório",
+  "play.random_about": "Um mapa diferente cada vez que você apertar Jogar ou Mudar partida. Escolha um mapa para desativar.",
   "play.play": "Jogar",
   "play.where": "Onde",
   "play.this_computer": "Neste PC",

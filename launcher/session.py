@@ -40,6 +40,7 @@ DEFAULTS = dict(
     master="",
     avatar="",
     updates=True,
+    random_map=False,  # another one of the mode each time they play
     pictures=True,  # said on the page of the installation, with the room they take
 )
 

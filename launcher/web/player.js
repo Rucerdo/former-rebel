@@ -22,6 +22,9 @@ const V = { page: 'install', about: 'career', cell: 0, tab: 'skins', slot: null,
 const faction = () => C.factions.find((f) => f.id === S.choice.faction);
 const loadout = () => S.loadouts.find((l) => l.number === S.choice.loadout) || S.loadouts[0];
 const map = () => C.maps.find((m) => m.id === S.map);
+const mapsOfMode = () => C.maps.filter((m) => m.modes.includes(S.mode));
+const atRandom = () => S.settings.random_map && mapsOfMode().length > 1; // the launcher draws it on playing
+const mapName = () => (atRandom() ? t('play.random_map') : map().name);
 /** whether the chosen map is in a part of the game that is only loaded on entering a match */
 const needsReopening = () => S.match.map && C.maps.find((m) => m.id === S.match.map).world !== map().world;
 const modeName = (id = S.mode) => t('mode.' + id);
@@ -147,13 +150,13 @@ function bottomTexts(addressMissing) {
   const m = S.match;
   const inside = m.phase === 'inside';
   const heavy = !inside && m.heavy.length > 0;
-  let title = map().name;
+  let title = mapName();
   let below = t('play.mode_here', { mode: modeName() });
   if (someoneElses()) [title, below] = [S.settings.server, t('play.other_computer')];
   if (addressMissing) [title, below] = [t('play.choose_server'), t('play.address_missing')];
   if (opened()) title = m.text;
   if (m.phase === 'entering') below = t('play.takes_a_minute');
-  if (inside && !someoneElses()) below = t(needsReopening() ? 'play.will_reopen' : 'play.mode_on_map', { mode: modeName(), map: map().name });
+  if (inside && !someoneElses()) below = t(!atRandom() && needsReopening() ? 'play.will_reopen' : 'play.mode_on_map', { mode: modeName(), map: mapName() });
   if (heavy) below = [...m.heavy.map(([name, gb]) => t('play.heavy', { name, gb: ui.decimal(gb) })), t('play.heavy_advice')].join(' ');
   if (m.error) [title, below] = [t('ui.failed'), m.text];
   return { title, below, color: m.error ? 'var(--bad)' : heavy ? '#ffcf5c' : null };
@@ -163,7 +166,7 @@ function drawBottom() {
   const m = S.match;
   const addressMissing = V.online && !someoneElses();
   const shown = C && S.ready && !S.task.busy;
-  put($('#bottom'), shown ? [S.mode, S.map, S.settings.server, loadout(), faction().id, m, addressMissing] : 0, () => {
+  put($('#bottom'), shown ? [S.mode, S.map, atRandom(), S.settings.server, loadout(), faction().id, m, addressMissing] : 0, () => {
     if (!shown) return [];
     const l = loadout();
     const inside = m.phase === 'inside';
@@ -172,7 +175,7 @@ function drawBottom() {
     const { title, below, color } = bottomTexts(addressMissing);
     const press = async () => {
       const answer = await ask('play', { password: V.password });
-      if (!answer.error && canChange) toast(t('play.changing_to', { mode: modeName(), map: map().name }));
+      if (!answer.error && canChange) toast(t('play.changing_to', { mode: modeName(), map: C.maps.find((x) => x.id === answer.map)?.name ?? map().name }));
     };
     const playButton = h(
       'button.play' + (canChange ? '.small' : ''),
@@ -213,22 +216,26 @@ function play(place) {
   const set = (changes) => ask('settings', changes);
 
   put($('.hero', place), character.picture, () => photo(character.picture, 1024));
-  put($('.headline', place), [S.map, S.mode, online, settings.server], () =>
+  const dice = atRandom();
+  put($('.headline', place), [S.map, dice, S.mode, online, settings.server], () =>
     online
       ? [h('h1', {}, t('play.online')), h('p', {}, someoneElses() ? t('play.will_join', { server: settings.server }) : t('play.how_to_join'))]
-      : [h('h1', {}, map().name), h('p', {}, `${modeName()}. ${t(`mode.${S.mode}.about`)}`)],
+      : [h('h1', {}, mapName()), h('p', {}, `${modeName()}. ${t(`mode.${S.mode}.about`)}`)],
   );
-  const card = (m) => h('button.card', { ...pressed(m.id === S.map), onclick: () => ask('map', { map: m.id }) }, photo(m.picture, 600), h('b', {}, m.name));
-  const fitting = C.maps.filter((m) => m.modes.includes(S.mode));
-  const others = fitting.filter((m) => m.id !== S.map);
-  const surprise = () => {
-    cards.listed = null; // it goes to the one that comes out
-    ask('map', { map: others[Math.floor(Math.random() * others.length)].id });
-  };
-  const random = others.length > 0 && h('button.card.random', { onclick: surprise }, h('i', { 'aria-hidden': true }, '?'), h('b', {}, t('play.random_map')));
+  const card = (m) =>
+    h('button.card', { ...pressed(!dice && m.id === S.map), onclick: () => ask('map', { map: m.id }) }, photo(m.picture, 600), h('b', {}, m.name));
+  const fitting = mapsOfMode();
+  const random =
+    fitting.length > 1 &&
+    h(
+      'button.card.random',
+      { ...pressed(dice), title: t('play.random_about'), onclick: () => set({ random_map: true }) },
+      h('i', { 'aria-hidden': true }, '?'),
+      h('b', {}, t('play.random_map')),
+    );
   const sideways = (e) => (e.currentTarget.scrollLeft += e.deltaY);
   const cards = $('.cards', place);
-  put(cards, [S.map, S.mode, online], () => !online && h('div.shelf', { 'data-scroll': 'maps', onwheel: sideways }, random, fitting.map(card)));
+  put(cards, [S.map, dice, S.mode, online], () => !online && h('div.shelf', { 'data-scroll': 'maps', onwheel: sideways }, random, fitting.map(card)));
   if (cards.listed !== S.mode + online) $('.card.on', cards)?.scrollIntoView({ inline: 'center', block: 'nearest' });
   cards.listed = S.mode + online;
   put($('.left', place), [S.mode, settings, off, V.servers, V.searching, V.online], () => {
@@ -257,7 +264,7 @@ function matchOptions(settings, set, off) {
   const mode = (m) =>
     h(
       'button',
-      { ...pressed(m.id === S.mode), onclick: () => ask('map', { mode: m.id }) },
+      { ...pressed(m.id === S.mode), title: t(`mode.${m.id}.about`), onclick: () => ask('map', { mode: m.id }) },
       h('b', {}, modeName(m.id)),
       h('small', {}, t('unit.minutes', { n: m.minutes })),
     );

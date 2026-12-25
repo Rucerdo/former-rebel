@@ -342,7 +342,7 @@ class Api:
                 s[k] = whole(v, 1, 60) if v else None
             elif k == "rival_faction":
                 s[k] = v if v in catalogue.FACTIONS else -1
-            elif k == "updates":
+            elif k in ("updates", "random_map"):
                 s[k] = bool(v)
             elif k in ("name", "server", "master", "avatar"):
                 s[k] = plain(v, 20 if k == "name" else 200) or session.DEFAULTS[k]
@@ -361,11 +361,21 @@ class Api:
         if mode not in modes.MODES or arena not in modes.MAPS or "map" in d and not modes.fits(mode, arena):
             raise UserError("error.map")
         modes.store(mode, modes.closest(mode, arena))
+        if "map" in d:
+            self.do_settings(dict(random_map=False))
         self.changed()
 
-    def do_play(self, d):
+    def draw_map(self):
+        """another map, if they want them at random"""
         from server import modes
 
+        mode, arena = modes.chosen()
+        if session.settings()["random_map"]:
+            modes.store(mode, modes.surprise(mode, arena))
+            self.changed()
+        return modes.chosen()
+
+    def do_play(self, d):
         if self.task["busy"]:
             raise UserError("install.wait")
         if self.session.process:
@@ -373,9 +383,12 @@ class Api:
                 raise UserError("play.their_server")
             if not self.session.inside:
                 raise UserError("play.wait_inside")
-            return self.session.change_map(*modes.chosen())
+            mode, arena = self.draw_map()
+            return dict(map=arena) | (self.session.change_map(mode, arena) or {})
         if not self.ready():
             raise UserError("play.not_installed")
+        if not session.far(session.settings()["server"]):
+            self.draw_map()
         problem = self.session.play(str(d.get("password") or ""))
         if problem:
             return dict(error=problem)

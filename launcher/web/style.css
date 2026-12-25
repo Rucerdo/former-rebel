@@ -690,7 +690,8 @@ input:disabled {
   color: var(--accent);
   opacity: 0.7;
 }
-.card.random:hover i {
+.card.random:hover i,
+.card.random.on i {
   opacity: 1;
 }
 .card:hover img {
