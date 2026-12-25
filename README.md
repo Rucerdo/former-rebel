@@ -12,13 +12,13 @@ To everybody who made this game: designers, programmers, artists, animators, mus
 
 This project comes from that affection and from nothing else. It is not a protest or a business, and it does not try to take credit for your work: everything that makes the game worth coming back to is yours. We only want to be able to play one more match, and to keep it from being forgotten.
 
-And to the **BattleCat** team, who are bringing the game back too. They let us play on their server, and there we saw what we were missing. The list is in [THIRD_PARTY.md](THIRD_PARTY.md).
+And to the **BattleCat** team, who are bringing the game back too. Playing on their version helped us find improvements for ours, in gameplay and in network code.
 
 ## What you need
 
 - Windows 10 or 11, 64 bits.
 - **Your own installed copy of the game**, in its last version. If you have it, the installer recognises it. It is tested with the one whose `version.txt` reads `main_D6126914_C6126671_S6126854_1963_S3_1_CM5`. This project does not include it, does not say where to get it and does nothing without it.
-- About 1 GB free (2 GB if you want the pictures of the game in the launcher), and an internet connection the first time.
+- About 2 GB free (1 GB without the pictures of the game in the launcher), and an internet connection the first time.
 
 ## Start
 

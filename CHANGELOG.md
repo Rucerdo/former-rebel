@@ -1,8 +1,8 @@
 # Changes
 
-## Not released yet
+## 0.1.3
 
-Checked without the game only: tell us about anything that goes wrong.
+Part of what is new has only been checked without the game: tell us about anything that goes wrong.
 
 **After updating, press Install again**: there are new lists, those of the emojis and of the final scenes, and the picture of the smoke grenade. It takes a few minutes.
 
@@ -49,7 +49,7 @@ Checked without the game only: tell us about anything that goes wrong.
   - Fire goes on burning for a while, is seen on the screen, and nobody heals by themselves meanwhile. Healing by yourself starts after 4 seconds, and is faster.
 - An ability comes back counting from when its effect ends, and one that you ready and put away is not lost.
 
-Thanks to the **BattleCat** team: playing on their server we saw that the passives, the minimap, the smoke grenade, the counter, the final scene and those points were missing here. More in [THIRD_PARTY.md](THIRD_PARTY.md).
+Thanks to the **BattleCat** team: playing on their version helped us find improvements for ours, in gameplay and in network code.
 
 Licence: the project is now under the GNU GPL, version 3, instead of CC BY-NC-SA 4.0. It can be mixed with other programs under that licence, and whoever shares a changed version has to give its source code.
 
