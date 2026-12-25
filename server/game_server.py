@@ -425,6 +425,7 @@ def _session(conn, log, pu, h, S):
         return i
 
     shots = set()  # impacts already counted
+    noise = [0]  # when a shot of the player will be heard again
     charge = h.ultra = Ultra(send, lambda: pending.insert(0, (0, ultra_script())), lambda: S.mode, lambda t: log(f"[GAME] {t}"))
     hand = [None]  # weapon in the hand
     reader = h.pos = pu
@@ -860,6 +861,9 @@ def _session(conn, log, pu, h, S):
                     send(o, b, f"op{o} {t}")
         elif started and m and m[0] == 2:  # movement orders: without confirmation the game stops at 300
             hand[0] = room.read_weapon(m) or hand[0]
+            if time.time() > noise[0] and room.read_shot(m) and h.pos():
+                noise[0] = time.time() + 0.5
+                rv.heard(h.team, h.pos())
             for u, zone in impacts(m, shots, rv.targets(h.team) | ef.targets(S.ap, h.team)):
                 head_bytes = HEAD in zone
                 con = weapon_of_shot(m)

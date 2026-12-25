@@ -245,8 +245,8 @@ def adjust(d):
         with S.k:
             S.share_out()
             for b in S.rv.L:
-                if hasattr(b, "damage"):
-                    b.rpm = bots.FIRE_RATE * b.damage / bots.DAMAGE  # those not out yet work it out on spawning
+                if hasattr(b, "aim"):
+                    b.aim.level = n
 
 
 def rotate(d):

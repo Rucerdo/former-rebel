@@ -8,6 +8,8 @@ Playing:
 - Occupy: the zone opens 10 seconds after the start and is yours at once if you are alone in it. The next one shows, closed, 10 seconds before its turn, and the clock stops while somebody holds the zone.
 - Zone Control: three teammates take a zone three times as fast, and leaving it no longer loses what was done.
 - You come back sooner after dying in Domination and Occupy.
+- Bots move like players: they sprint, slide, jump, crouch and move sideways while they shoot, and their legs go where they go. They turn round at a shot nearby, warn each other, get their health back after a while and defend a zone that is being taken. Some stay to guard, others come round the side.
+- Bots shoot their weapon at its real rate, damage and magazine, and reload. Their aim starts wide and settles while they keep you in sight. Hard is now really hard.
 
 ## 0.1.1
 

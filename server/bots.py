@@ -4,6 +4,7 @@ Messages built by hand and checked byte by byte with the emulator (tests/test_bo
   op153 category 2 = clothes (player_gear_*), category 0 = weapon in hand
   op3  = full state order (20/s): position, heading, health, walking
 They move on the original meshes of the game (navigation.py): they respect walls and only see what is ahead in a clear straight line. They use the ability of their faction (ABLE; effects.py does the effect).
+How the body moves is in bot_moves.py; how it shoots, in bot_aim.py.
 """
 
 import math
@@ -14,8 +15,10 @@ import struct
 import threading
 import time
 
-from server import attachments, tables, weapons
+from server import attachments, bot_moves, tables, weapons
 from server.announcer import ASSIST, CAPTURED, DEFENDS, DEFENSIVE, KILL, OFFENSIVE, SAVIOUR, STREAK
+from server.bot_aim import CHEST, TURNS, Aim
+from server.bot_moves import Moves, apart, towards
 from server.capture import NOBODY, inside
 from server.scoreboard import DEAD, bot_account
 
@@ -43,21 +46,22 @@ SELF = "5844454649414E540000000000000001"  # the player's character
 CLOTHES = os.environ.get("FR_RIVAL_CLOTHES")  # UID of one outfit; without it, a random one of its faction
 LEVEL = min(3, max(1, int(os.environ.get("FR_RIVAL", "2") or 2)))  # 1 easy, 2 normal, 3 hard
 WEAPON = os.environ.get("FR_RIVAL_WEAPON")  # UID of one weapon for all; without it, one of weapons.BOTS
-SPEED = float(os.environ.get("FR_RIVAL_SPEED", (3.8, 4.5, 5.5)[LEVEL - 1]))  # m/s walking (the player runs at ~6.5)
+SPEED = float(os.environ.get("FR_RIVAL_SPEED", "1"))  # times the speed of a player
 REACH = float(os.environ.get("FR_RIVAL_RANGE", "25"))  # metres at which they see you and stop to shoot
-FIRE_RATE = float(os.environ.get("FR_RIVAL_FIRE_RATE", (0.8, 0.6, 0.4)[LEVEL - 1]))  # seconds between shots
-AIM = float(os.environ.get("FR_RIVAL_AIM", (0.2, 0.35, 0.55)[LEVEL - 1]))  # chance of hitting each shot
-DAMAGE = int(os.environ.get("FR_RIVAL_DAMAGE", "12"))  # average damage every FIRE_RATE: the weapon that hits harder shoots slower
 RETURNS = float(os.environ.get("FR_RIVAL_RETURNS", "0"))  # seconds until respawn after dying; 0 = those of the mode, with time for the body to fall
-REACTION = float(os.environ.get("FR_RIVAL_REACTION", (1.2, 0.7, 0.4)[LEVEL - 1]))  # seconds from seeing you to the first shot
+HEALS = 5  # seconds without being hit until its health comes back, as for a player
+HEARS = 22  # metres at which a shot makes them turn round
+STANDS_BACK = {"Shotgun": 5, "SubMachinegun": 9, "SniperRifle": 26, "Rifle": 20}  # metres each weapon likes; 14 the rest
+PAUSES = ((1, 3), (0.25, 1.5), (0.25, 0.7))  # in a fight: chance of standing still instead of moving, and seconds. Easy, normal and hard
+DUCKS = (0.1, 0.4, 0.6)  # chance of crouching when standing still
+TRICKS = (0, 0.15, 0.4)  # chance of a slide when it can, and of a jump when it changes place in a fight
 IN_GAME = 11
 
 
 def difficulty(n):
     """change it during the match (admin.py)"""
-    global LEVEL, SPEED, FIRE_RATE, AIM, REACTION
+    global LEVEL
     LEVEL = n
-    SPEED, FIRE_RATE, AIM, REACTION = ((3.8, 0.8, 0.2, 1.2), (4.5, 0.6, 0.35, 0.7), (5.5, 0.4, 0.55, 0.4))[n - 1]
 
 
 def varint(v):
@@ -175,29 +179,33 @@ def shot(i_yo, i_inst, i_def, i_mat, k, origin, destination):
     )
 
 
-def heading_bytes(degrees, walks):
-    """input and heading of op3: movement (a tenth of the range when walking), aim direction and heading as 1/65536 of a turn"""
-    a = math.radians(degrees)
-    turn = struct.pack("<H", round(degrees * 65536 / 360) & 0xFFFF) + b"\0\xd7\4"
-    if not walks:
+def heading_bytes(heading, way, pitch=0.0):
+    """input and heading of op3: movement seen from where it looks (sideways and forwards, a tenth of the range), its direction, and heading and pitch as 1/65536 of a turn"""
+    part = lambda a: round(a * 32768 / math.pi)
+    turn = struct.pack("<H", part(heading) & 0xFFFF) + zz(part(pitch)) + b"\xd7\4"
+    if way is None:
         return bytes(4) + turn
-    return b"".join(zz(round(f(a) * k)) for k in (3276.7, 32767) for f in (math.sin, math.cos)) + turn
+    return b"".join(zz(round(f(way - heading) * k)) for k in (3195, 32767) for f in (math.sin, math.cos)) + turn
 
 
-def op3(i, n, ms, pos, heading, walks, health, actions=()):
-    """full state order for agent i. heading in radians (0 = +z, pi/2 = +x)"""
-    g = round(math.degrees(heading)) % 360
+def gesture(k, kind):
+    """action 1 of an order (bot_moves.py), with counter k"""
+    return b"\1" + varint(0x40 + k) + zz(kind)
+
+
+def op3(i, n, ms, pos, heading, state, health, actions=(), way=None, pitch=0.0):
+    """full state order for agent i. heading and way (where it moves; None = still) in radians (0 = +z, pi/2 = +x); state: bot_moves.py"""
     return (
         varint(i)
         + b"\x6a\x01\xff"
         + varint(2 * n + 1)
         + b"\0"
         + zz(ms)
-        + heading_bytes(g, walks)
+        + heading_bytes(heading, way, pitch)
         + struct.pack("<3f", *pos)
         + b"\0" * 12
         + zz(max(0, health))
-        + bytes([2 if walks else 0])
+        + bytes([state])
         + b"\x7f"
         + bytes([len(actions)])
         + b"".join(actions)
@@ -245,19 +253,19 @@ class Bot:
         self.dead = 0
         self.stunned = 0
         self.n = -1
-        self.heading = 0.0
-        self.walks = False
-        self.t0 = self.last = self.shot = self.think = 0
+        self.heading = self.pitch = 0.0
+        self.moves = Moves()
+        self.t0 = self.last = self.think = self.hurt = 0
         self.clean()
 
     def arm_yourself(self):
-        """a random weapon. The one that hits harder shoots slower, so that all kill equally fast"""
+        """a random weapon"""
         self.weapon = WEAPON or random.choices(list(weapons.BOTS), weapons.BOTS.values())[0]
         f = weapons.sheet(self.weapon)
         self.attachments = attachments.official(self.weapon)
-        self.damage = min(60, max(DAMAGE, round(weapons.damage(self.weapon) * weapons.pellets(self.weapon) * DAMAGE / 18)))
-        self.rpm = FIRE_RATE * self.damage / DAMAGE
-        self.ranges = REACH * {"Shotgun": 0.5, "SniperRifle": 1.6, "Rifle": 1.3, "SubMachinegun": 0.85}.get(f["group"], 1)
+        self.aim = Aim(LEVEL, self.weapon, self.attachments)
+        self.ranges = REACH * {"Shotgun": 0.6, "SniperRifle": 1.8, "Rifle": 1.5}.get(f["group"], 1)
+        self.likes = STANDS_BACK.get(f["group"], 14)
 
     def clean(self):
         self.route = []
@@ -267,8 +275,17 @@ class Bot:
         self.aim_at = None
         self.con = None
         self.bomb = time.time() + random.uniform(8, 35)
-        self.hunt = self.patrol = self.step = self.zone = None
-        self.burst = 4  # target = (key, position, blow); seen = since when they see it
+        self.hunt = self.patrol = self.zone = self.side = None  # target = (key, position, blow); seen = since when they see it
+        self.alert = None  # (where something was heard, until when it looks there)
+        self.rest = 0  # until when it does not move in a fight
+        self.ducks = False
+        self.drift = 0.0  # degrees per second at which the target crosses
+        self.moves = Moves()
+
+    walks = property(lambda self: self.moves.way is not None)
+
+    def still(self):
+        self.moves.way, self.moves.state, self.moves.speed = None, bot_moves.STANDS, 0.0
 
     def alive(self):
         return self.placed and self.health > 0
@@ -321,7 +338,8 @@ class Bot:
         # without seeing, shooting or walking until that time (abilities)
         self.pos = list(pos)
         self.firm, self.air = None, False  # the last place where it stood on the ground; halfway up or down a jump
-        self.heading = yaw
+        self.heading, self.pitch = yaw, 0.0
+        self.aim = Aim(LEVEL, self.weapon, self.attachments)
         self.n = -1
         self.t0 = time.time()
         self.clean()
@@ -353,13 +371,17 @@ class Bot:
         if who is not None:
             self.touched[who] = time.time()
         self.health = max(0, self.health - d)
+        self.hurt = time.time()
         self.g.send(17, agent_health(self.i, self.health), f"op17 bot {self.i} health {self.health}")
         if self.health:
             if since and not self.seen:
                 self.hunt = (list(since), time.time() + 8)  # goes after whoever hit them
+                self.alert = (list(since), time.time() + 2)
+                if random.random() < TRICKS[LEVEL - 1]:
+                    self.throw_down(time.time())
             return False
         self.dead = time.time()
-        self.walks = False
+        self.still()
         self.order()
         if self.g.scoreboard:
             self.g.scoreboard.stage(self.u, DEAD)
@@ -372,26 +394,65 @@ class Bot:
         self.g.send(17, agent_health(self.i, self.health), f"op17 heals the bot {self.i}: {self.health}")
 
     def goal(self):
-        """where to go: where an enemy was last seen (or where the shot came from), a zone that is not theirs, or on patrol"""
+        """where to go: where an enemy was last seen (or where the shot came from), a zone that is not theirs or is being taken, or on patrol"""
         t = time.time()
         g = self.g
-        if self.hunt and t < self.hunt[1] and math.dist(self.hunt[0], self.pos) > 2:
-            return self.hunt[0]
-        self.hunt = None
         Z = [z for z in g.zones.Z if not z.get("locked")] or g.zones.Z[:1]
+        busy = self.zone and self.team != self.zone[0]["owner"] and inside(self.zone[0], self.pos)  # taking it comes first
+        if self.hunt and not busy and t < self.hunt[1] and math.dist(self.hunt[0], self.pos) > 2:
+            return self.hunt[0]
+        if not busy or self.hunt and t > self.hunt[1]:
+            self.hunt = None
         if not Z:
             return None
-        F = [z for z in Z if z["owner"] != self.team]
+        F = [z for z in Z if z["owner"] != self.team or self.threatened(z)]
+        if self.keeps(Z, F):
+            F = [z for z in F if z["owner"] == self.team]
         if F:  # the closest one, counting the teammates already on their way
             if not self.zone or not any(z is self.zone[0] for z in F):
                 crowding = lambda z: sum(1 for b in g.L if b is not self and b.team == self.team and b.alive() and b.zone and b.zone[0] is z)
                 z = min(F, key=lambda z: math.dist(z["pos"], self.pos) + 30 * crowding(z))
-                self.zone = (z, self.spot(self.g.footing(z), 3.5))
+                self.zone = [z, self.spot(g.footing(z), 3.5), 0]
+                self.side = self.way_round(self.zone[1], t) if self.order_count % 3 == 1 else None
+            if self.side:
+                if t < self.side[1] and math.dist(self.side[0], self.pos) > 4:
+                    return self.side[0]
+                self.side = None
+            if math.dist(self.zone[1], self.pos) < 1:  # there: it does not stand on the same spot all the time
+                if not self.zone[2]:
+                    self.zone[2] = t + random.uniform(1.5, 4)
+                elif t > self.zone[2]:
+                    z = self.zone[0]
+                    q = self.spot(g.footing(z), 4)
+                    self.zone = [z, q if inside(z, q) else self.zone[1], 0]
             return self.zone[1]
         self.zone = None
         if not self.patrol or t > self.patrol[1]:
-            self.patrol = (self.spot(self.g.footing(random.choice(Z)), 9), t + random.uniform(6, 14))
+            mine = [z for z in Z if z["owner"] == self.team] or Z
+            others = lambda z: sum(1 for b in g.L if b is not self and b.team == self.team and b.alive() and b.patrol and b.patrol[2] is z)
+            z = min(mine, key=lambda z: (others(z), random.random()))
+            self.patrol = (self.spot(g.footing(z), 9), t + random.uniform(6, 14), z)
         return self.patrol[0]
+
+    def threatened(self, z):
+        """a zone of theirs that the others are taking, or left halfway"""
+        return z["owner"] == self.team and (z.get("capture", NOBODY) not in (NOBODY, self.team) or 0 < z.get("prog", 1) < 1)
+
+    def keeps(self, Z, F):
+        """one of every three stays with the zones they hold, if there are others to take the rest"""
+        mates = sum(1 for b in self.g.L if b.team == self.team)
+        return self.order_count % 3 == 2 and mates > 2 and len(Z) > 1 and any(z["owner"] == self.team for z in Z)
+
+    def way_round(self, goal, t):
+        """a place to one side of the straight way, to arrive from somewhere else: (point, until when) or None"""
+        n, d = self.g.nav, math.dist(goal, self.pos)
+        if not n or d < 25:
+            return None
+        middle = [(a + b) / 2 for a, b in zip(self.pos, goal)]
+        x, z = (goal[2] - self.pos[2]) / d, (self.pos[0] - goal[0]) / d
+        s = random.choice((-1, 1)) * random.uniform(0.25, 0.4) * d
+        i, q = n.ground([middle[0] + x * s, middle[1], middle[2] + z * s], 6)
+        return (q, t + d / 4 + 6) if i is not None and i not in n.traps else None
 
     def spot(self, p, radius):
         """a walkable point near p reachable in a straight line from p, so that they do not pile up"""
@@ -404,16 +465,22 @@ class Bot:
 
     def order(self, point=None):
         """a state order; with a point, it also shoots there"""
+        t = time.time()
         A = []
+        for kind in self.moves.take_gestures(t):
+            self.k += 1
+            A.append(gesture(self.k, kind))
+        p = [self.pos[0], self.pos[1] + self.moves.lift(t), self.pos[2]]
         if point:
             self.k += 1
-            o = (self.pos[0] + math.sin(self.heading) * 0.6, self.pos[1] + 1.45, self.pos[2] + math.cos(self.heading) * 0.6)
-            A = [shot(self.i, *self.i_arma, self.i_mat, self.k, o, point)]
+            o = (p[0] + math.sin(self.heading) * 0.6, p[1] + 1.45, p[2] + math.cos(self.heading) * 0.6)
+            A.append(shot(self.i, *self.i_arma, self.i_mat, self.k, o, point))
         self.n += 1
+        m = self.moves
         self.g.send(
             3,
-            op3(self.i, self.n, int((time.time() - self.t0) * 1000), self.pos, self.heading, self.walks, self.health, A),
-            f"op3 the bot shoots {self.i}" if A else None,
+            op3(self.i, self.n, int((t - self.t0) * 1000), p, self.heading, m.state, self.health, A, m.way, self.pitch),
+            f"op3 the bot shoots {self.i}" if point else None,
         )
 
     def sees(self, me):
@@ -440,6 +507,8 @@ class Bot:
             if self.sees(e[1]) and not self.g.cover(self.pos, e[1]) and not self.g.hidden(self, e[0]):
                 if not self.seen or e[0] != self.aim_at[0]:
                     self.seen = t
+                    self.rest = 0
+                    self.g.warn(self, e[1])
                 self.aim_at = e
                 self.hunt = (list(e[1]), t + 8)
                 return
@@ -447,16 +516,36 @@ class Bot:
         if self.hunt and not E:
             self.hunt = None
 
-    def advance(self, dt, a=None):
+    def advance(self, dt):
         """a step towards the goal along the mesh, or in a straight line without one"""
-        m = a or self.goal()
+        m = self.goal()
         t = time.time()
-        nav = self.g.nav
         if m and (m != self.meta or not self.route and math.dist(m, self.pos) > 2 and t - self.plan > 3):
             self.meta, self.plan = m, t
             self.g.ask(self, m)  # until it arrives, it goes on with the route it had
-        remains = SPEED * dt
-        self.walks = False
+        self.walk(dt, t)
+
+    def walk(self, dt, t, facing=None):
+        """a step along its route. facing = where it looks meanwhile; without it, where it goes"""
+        nav, m = self.g.nav, self.moves
+        q = self.route[0] if self.route else None
+        ahead = math.dist(self.pos, q) if q else 0
+        length = ahead + (math.dist(q, self.route[-1]) if q else 0)
+        way = math.atan2(q[0] - self.pos[0], q[2] - self.pos[2]) if q else self.heading
+        if facing is None and self.alert and not self.air:
+            if t < self.alert[1]:
+                facing = math.atan2(self.alert[0][0] - self.pos[0], self.alert[0][2] - self.pos[2])
+            else:
+                self.alert = None
+        off = abs(apart(way, self.heading))
+        if facing is not None:
+            wanted = bot_moves.RUN if off < math.radians(40) else bot_moves.SIDEWAYS
+        elif self.air or length > 4 and off < math.radians(45):
+            wanted = bot_moves.SPRINT
+        else:
+            wanted = bot_moves.RUN
+        remains = m.pace(wanted * SPEED if q else 0, dt)
+        done, before = 0.0, self.pos
         while self.route and remains > 1e-4:  # no > 0: the rest can end up as a tiny number and never finish
             q = self.route[0]
             dx, dy, dz = q[0] - self.pos[0], q[1] - self.pos[1], q[2] - self.pos[2]
@@ -466,15 +555,89 @@ class Bot:
                 continue
             p = min(1, remains / d)
             self.pos = [self.pos[0] + dx * p, self.pos[1] + dy * p, self.pos[2] + dz * p]
-            self.heading = math.atan2(dx, dz)
-            self.walks = True
             remains -= d * p
-        if self.walks and nav:  # feet on the ground: there can be a slope or stairs between two points
-            i, q = nav.ground(self.pos, 0.6)
-            self.air = i is None and bool(self.route)
+            done += d * p
+        if done > 1e-3:
+            way = math.atan2(self.pos[0] - before[0], self.pos[2] - before[2])
+        self.heading = towards(self.heading, way if facing is None else facing, bot_moves.TURNS * dt)
+        self.pitch *= 0.8
+        m.moved(t, done, way)
+        if done and nav:  # feet on the ground: there can be a slope or stairs between two points
+            i, g = nav.ground(self.pos, 0.6)
+            air = i is None and bool(self.route)
+            if air and not self.air:  # up to the next point
+                m.jump(t, max(bot_moves.JUMP_LASTS, math.dist(self.pos, self.route[0]) / max(m.speed, bot_moves.RUN)))
+            self.air = air
             if i is not None:
-                self.pos[1] = q[1]
+                self.pos[1] = g[1]
                 self.firm = list(self.pos)
+        if facing is None and not self.air and m.state == bot_moves.SPRINTS and t >= m.sliding_again and random.random() < TRICKS[LEVEL - 1] * dt / 2:
+            self.throw_down(t)
+
+    def throw_down(self, t):
+        """a slide, if it is sprinting with nothing in the way"""
+        q = self.route[0] if self.route else None
+        if (
+            q
+            and not self.air
+            and self.moves.state == bot_moves.SPRINTS
+            and math.dist(self.pos, q) > bot_moves.SLIDE_LENGTH + 1
+            and abs(q[1] - self.pos[1]) < 0.6
+        ):
+            self.moves.slide(t)
+
+    def fight(self, dt, t):
+        """faces its target, moves to one side and the other, and shoots when the aim is on it. Returns the point it shoots at, or None"""
+        password, me, give = self.aim_at
+        d = math.dist(me, self.pos)
+        facing = math.atan2(me[0] - self.pos[0], me[2] - self.pos[2])
+        self.heading = towards(self.heading, facing, math.radians(TURNS[LEVEL - 1]) * dt)
+        off = abs(apart(facing, self.heading))
+        if self.route and t >= self.rest:
+            h = self.heading
+            self.walk(dt, t, facing)
+            self.heading = h  # it turns at the pace of its aim
+        else:
+            self.route = []
+            if t >= self.rest and not self.ducks:
+                self.next_place(t, me, d)
+            elif t >= self.rest:
+                self.ducks = False  # up again, and to another place
+            self.still()
+            if self.ducks:
+                self.moves.crouch()
+        self.pitch = math.atan2(me[1] - self.pos[1] - 0.4, max(d, 0.5))
+        if self.g.grenade and t > self.bomb and t - self.seen > 0.8 and 8 < d < 20:
+            self.bomb = t + random.uniform(25, 50)
+            self.g.grenade(self, me)
+            self.aim.ready = t + 0.6  # with_ = weapon of the kill if it is not their own
+        if self.moves.slides is not None or off > math.radians(6) or not self.aim.can(t, t - self.seen):
+            return None
+        first = self.aim.left == self.aim.clip
+        harm, head, x, y = self.aim.fire(t, d, self.aim.error(t - self.seen, self.walks, self.drift))
+        if first:
+            self.g.heard(self.team, self.pos)
+        point = (me[0] + math.cos(facing) * x, max(me[1], me[1] + CHEST + y), me[2] - math.sin(facing) * x)
+        if harm:
+            give(harm, self)
+        return point
+
+    def next_place(self, t, me, d):
+        """where it moves to in a fight: in sight of its target and near the distance its weapon likes; or it stays a moment"""
+        n = self.g.nav
+        chance, lasts = PAUSES[LEVEL - 1]
+        L = [n.random_point(self.pos, 6) for _ in range(4)] if n and random.random() >= chance else []
+        L = [q for q in L if q and abs(q[1] - self.pos[1]) < 1 and n.straight(self.pos, q, None, False) and n.straight(q, me)]
+        if not L:
+            self.rest = t + random.uniform(0.5, 1) * lasts
+            self.ducks = d > 6 and random.random() < DUCKS[LEVEL - 1]
+            return
+        z = self.zone and self.zone[0]
+        leaves = lambda q: 8 if z and inside(z, self.pos) and not inside(z, q) else 0
+        self.route = [min(L, key=lambda q: abs(math.dist(q, me) - self.likes) + leaves(q))]
+        self.meta = None  # afterwards it looks for the way again
+        if d > 5 and random.random() < TRICKS[LEVEL - 1]:
+            self.moves.jump(t)
 
     def ability(self, t):
         """uses the one of its faction when it helps"""
@@ -493,7 +656,7 @@ class Bot:
         if not going:
             return
         self.human_time = t + random.uniform(*ABILITY_DELAY)
-        self.shot = max(self.shot, t + 0.5)
+        self.aim.ready = max(self.aim.ready, t + 0.5)
         if self.seen:
             self.heading = math.atan2(self.aim_at[1][0] - self.pos[0], self.aim_at[1][2] - self.pos[2])
         g.used_ones = getattr(g, "used_ones", 0) + 1
@@ -515,10 +678,14 @@ class Bot:
         dt = min(0.2, t - self.last)
         self.last = t
         if self.g.pvp and self.g.pvp.stage != IN_GAME:
-            self.walks = False
+            self.still()
             return self.order()  # doors close or match over
+        if self.health < 100 and t - self.hurt > HEALS:
+            self.hurt += 0.2
+            self.health = min(100, self.health + 5)
+            self.g.send(17, agent_health(self.i, self.health), None)
         if t < self.stunned:
-            self.walks = False
+            self.still()
             self.seen = 0
             return self.order()
         if t >= self.think:
@@ -526,34 +693,28 @@ class Bot:
             self.look(t)
             if USED_BY and self.ability_id and self.g.able and t >= self.human_time:
                 self.ability(t)
-        if self.air and self.route:
-            self.advance(dt)  # it finishes the jump before anything else
-        elif self.seen and self.step and t < self.step[1]:
-            self.advance(dt, self.step[0])  # between bursts it moves
-        elif self.seen:  # stops, faces it and, after the reaction time, shoots
-            password, me, give = self.aim_at
-            self.walks = False
-            self.heading = math.atan2(me[0] - self.pos[0], me[2] - self.pos[2])
-            if self.g.grenade and t > self.bomb and t - self.seen > 0.8 and 8 < math.dist(me, self.pos) < 20:
-                self.bomb = t + random.uniform(25, 50)
-                self.g.grenade(self, me)
-                self.shot = t + 0.6  # with_ = weapon of the kill if it is not their own
-            if t - self.seen > REACTION and t - self.shot >= self.rpm:
-                self.shot = t
-                grant = random.random() < AIM * max(0.3, 1 - math.dist(me, self.pos) / self.ranges)
-                e = 0 if grant else random.choice((-0.6, 0.6))
-                self.burst -= 1
-                self.order((me[0] + math.cos(self.heading) * e, me[1] + (1.2 if grant else random.uniform(0.6, 2)), me[2] - math.sin(self.heading) * e))
-                if grant:
-                    give(self.damage, self)
-                if self.burst <= 0:
-                    self.burst = random.randint(3, 6)
-                    q = self.g.nav and self.g.nav.random_point(self.pos, 6)
-                    self.step = (q, t + random.uniform(0.7, 1.4)) if q and self.g.nav.straight(self.pos, q) and self.g.nav.straight(q, me) else None
-                return
+        if self.seen:
+            self.follow(dt)
+        point = None
+        if (self.air or self.moves.slides is not None) and self.route:
+            self.walk(dt, t)  # it finishes the jump or the slide before anything else
+        elif self.seen:
+            point = self.fight(dt, t)
         else:
+            if self.rest:
+                self.rest, self.ducks = 0, False
             self.advance(dt)
-        self.order()
+        self.order(point)
+
+    def follow(self, dt):
+        """where its target is now, between one look and the next"""
+        e = next((e for e in self.g.enemies(self) if e[0] == self.aim_at[0]), None)
+        if not e:
+            self.seen = 0
+            return
+        a, b = (math.atan2(p[0] - self.pos[0], p[2] - self.pos[2]) for p in (self.aim_at[1], e[1]))
+        self.drift = 0.8 * self.drift + 0.2 * math.degrees(abs(apart(b, a))) / max(dt, 0.01)
+        self.aim_at = e
 
 
 class Bots:
@@ -696,6 +857,20 @@ class Bots:
             if x.team != b.team and x.alive():
                 o.append((x.u, x.pos, lambda d, q, x=x: x.blow(d, q.pos, q.u) and self.falls(x, q)))
         return o
+
+    def heard(self, team, pos):
+        """a shot of that team: the bots of the other one that are near turn round"""
+        t = time.time()
+        for b in self.L:
+            if b.team != team and b.alive() and not b.seen and math.dist(b.pos, pos) < HEARS and not b.alert:
+                b.alert = (list(pos), t + 1.5)
+
+    def warn(self, who, pos):
+        """a bot has found somebody: its teammates around look there too"""
+        t = time.time()
+        for b in self.L:
+            if b is not who and b.team == who.team and b.alive() and not b.seen and math.dist(b.pos, who.pos) < 12:
+                b.alert = (list(pos), t + 1.5)
 
     def note_down(self, killer, dies, x=None):
         """a kill. x = bot that dies, if it is a bot: whoever hit it recently gets the assist"""
