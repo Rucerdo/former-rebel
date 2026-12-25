@@ -41,10 +41,16 @@ def op488(roles):
 
 
 def op271(done, lasts=None):
-    """rounds played [(duration, time played, winner, points)] and, with lasts, the one under way"""
+    """rounds played [(duration, time played, winner or None, points)] and, with lasts, the one under way"""
     b = varint(len(done) + (lasts is not None))
     for whole, played, wins, points in done:
-        b += zz(int(whole * 1000)) + zz(int(played * 1000)) + b"\1" + zz(wins) + varint(12) + b"".join(map(zz, [*points] + [0] * 10))
+        b += (
+            zz(int(whole * 1000))
+            + zz(int(played * 1000))
+            + (b"\0" if wins is None else b"\1" + zz(wins))
+            + varint(12)
+            + b"".join(map(zz, [*points] + [0] * 10))
+        )
     if lasts is not None:
         b += zz(int(lasts * 1000)) + b"\0\0" + varint(12) + bytes(12)
     return b + b"".join(zz(sum(r[2] == team for r in done)) for team in range(12)) + b"\0"
@@ -54,6 +60,11 @@ def op486(left=None, drains=0.0, stopped=False):
     """bar of the overtime: what is left of it, from 0 to 1, and how much goes each second; without left, none"""
     on = left is not None
     return struct.pack("<2f", left if on else -1, drains if on else 0) + bytes([on | (on and stopped) << 1])
+
+
+def op472(lasts, remains):
+    """time to beat, counting down on the screen"""
+    return b"\1" + zz(int(lasts * 1000)) + zz(int(remains * 1000)) + b"\0\0" + zz(2) + b"\0"
 
 
 def op33(points):
@@ -68,21 +79,28 @@ def op278(winners):
     return varint(len(winners)) + b"".join(map(zz, winners)) + b"\0"
 
 
-BIT = None
+def op471(kind, agent=0, entity=0, value=0):
+    """something of the mode that the game shows or says: kind = its place in the list of notices of the game; agent and entity = positions in the table"""
+    return zz(kind) + varint(agent) + varint(entity) + zz(value)
+
+
+BIT = False
 
 
 def combine(parts):
-    """Message with one-bit fields: the game keeps them eight by eight in a byte, which goes where the first of each eight falls"""
+    """Message with one-bit fields (True or False among its parts): the game keeps them eight by eight in a byte, which goes where the first of each eight falls"""
     o = bytearray()
-    n = 8
+    n, at = 8, 0
     for p in parts:
-        if p is not BIT:
+        if not isinstance(p, bool):
             o += p
             continue
         if n == 8:
+            at = len(o)
             o += b"\0"
             n = 0
-        n += 1  # all at zero
+        o[at] |= p << n
+        n += 1
     return bytes(o)
 
 
@@ -166,7 +184,13 @@ class Match:
     def point(self, team, n=1):
         if self.stage != IN_GAME:
             return
-        self.points[team] += n
+        self.stands(team, self.points[team] + n)
+
+    def stands(self, team, n):
+        """that team has n points now: where something moves back and forth they can go down too"""
+        if self.stage != IN_GAME or n == self.points[team]:
+            return
+        self.points[team] = n
         self.send(33, op33(self.points), f"op33 {self.points[0]}-{self.points[1]}")
         if self.limit and self.points[team] >= self.limit or self.round and team == self.mode.attacker and self.points[team] > self.points[1 - team]:
             self.finish()
@@ -194,6 +218,11 @@ class Match:
         if not on:
             self.held, self.until = None, self.watch() + q
         self.send(272, op272(IN_GAME, self.lasts, q, on), f"op272 clock {'stopped' if on else 'goes on'}, left {q:.0f} s")
+
+    def sets(self, seconds):
+        """what is left of the match, or of the round, from now on"""
+        self.until = self.watch() + seconds
+        self.send(272, op272(IN_GAME, max(self.lasts, seconds), seconds), f"op272 left {seconds:.0f} s")
 
     def falls(self, team):
         self.kills and self.point(1 - team)  # somebody of that team dies
@@ -234,14 +263,29 @@ class Match:
         if whole:
             self.beat = t
         self.tell_rounds()
-        self.place(ROUND_ENDED, BETWEEN)
+        self.place(ROUND_ENDED, self.mode.BETWEEN)
+
+    def round_won(self, team):
+        """a round worth one point is over; without a team, nobody wins it"""
+        if self.stage != IN_GAME:
+            return
+        if team is not None:
+            self.points[team] += 1
+            self.send(33, op33(self.points), f"op33 {self.points[0]}-{self.points[1]}")
+        self.done.append((self.lasts, self.watch() - self.began, team, list(self.points)))
+        self.tell_rounds()
+        nobody = sum(r[2] is None for r in self.done)
+        if self.limit and max(self.points) >= self.limit or self.round + 1 >= self.rounds or nobody >= self.mode.DRAWS:
+            self.ends()
+        else:
+            self.place(ROUND_ENDED, self.mode.BETWEEN)
 
     def next_round(self):
         self.round += 1
         self.mode.restart()
         lasts = min(self.lasts, self.beat or self.lasts)
         self.tell_rounds(lasts)
-        self.start_up(PREPARES, max(self.warmup, LEAST))
+        self.start_up(PREPARES, self.mode.AGAIN or max(self.warmup, LEAST))
 
     def winner(self):
         """team that wins, or None. With everything taken by both, whoever was quicker: the second, or it would not have had time"""
@@ -251,8 +295,14 @@ class Match:
         return 0 if a > b else 1
 
     def finish(self):
+        """the time is over, or a team has what it takes to win"""
+        if self.mode and self.mode.ONE_LIFE:
+            return self.round_won(self.mode.time_over())
         if self.round + 1 < self.rounds:
             return self.ends_round()
+        self.ends()
+
+    def ends(self):
         w = self.winner()
         g = [] if w is None else [w]
         if self.order:

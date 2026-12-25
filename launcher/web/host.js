@@ -253,11 +253,11 @@ function maps(place) {
       { ...pressed(m.id === c.mode), onclick: () => set({ mode: m.id, arena: c.arena }) },
       h('b', {}, modeName(m.id)),
       h('small', {}, t('unit.minutes', { n: m.minutes })),
-      h('p', {}, t(`mode.${m.id}.about`)),
     );
   put($('.left', place), [c.mode, c.arena, S.open, a.minutes, a.warmup], () => [
     h('h2', {}, t('host.mode')),
     h('div.modes', {}, S.modes.map(mode)),
+    h('p', {}, t(`mode.${c.mode}.about`)),
     h(
       'div.box.options',
       {},

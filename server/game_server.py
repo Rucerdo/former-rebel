@@ -217,6 +217,17 @@ def weapon_of_shot(m):
     return f"{w:016X}{v:016X}"
 
 
+def held_key(m):
+    """op257: the object where the player holds the key, and whether they start (state 0) or stop"""
+    p, U = 2, []
+    for _ in range(2):
+        low, p = rd_varint(m, p)
+        high, p = rd_varint(m, p)
+        U.append(f"{high:016X}{low:016X}")
+    _, p = rd_varint(m, p)
+    return U[1], rd_varint(m, p)[0] == 0
+
+
 def op26(uids):
     """Adds UIDs (32 hex digits) to the table of the game"""
     return b"\0" + varint(len(uids)) + b"".join(varint(int(u[16:], 16)) + varint(int(u[:16], 16)) for u in uids)
@@ -455,8 +466,10 @@ def _session(conn, log, pu, h, S):
             tp = spot
 
     def translate(arena=False):
-        """new match (or new map): to the spawn"""
+        """new match, new round or new map: to the spawn, alive and with all their health"""
         nonlocal tp, spot, gates
+        death[0] = min(death[0], time.time())
+        healing(HEALTH)
         if arena:
             pu.send_to(layer=layer_of(S.arena))
             gates = Doors(send, uid_table, S.arena, reader)
@@ -476,7 +489,7 @@ def _session(conn, log, pu, h, S):
         player_clock[0] += 1
         return heal(player_order[0], v, player_clock[0])
 
-    least = lambda: float(RESPAWNS) if RESPAWNS else S.zones.RESPAWN
+    least = lambda: float(RESPAWNS) if RESPAWNS and not S.zones.ONE_LIFE else S.zones.RESPAWN
     kit = [0]  # time at which the equipment restocked while dead is complete
     death = [0]  # time at which the player returns (0 = not dead)
     fallen = [0]
@@ -769,7 +782,8 @@ def _session(conn, log, pu, h, S):
         if death[0] and time.time() >= max(death[0], kit[0]):
             back()  # to its spawn; the op3 of receive() gives the health once its orders carry the new position
         own = tables.abilities().get(str(player_faction[0]))
-        charge.turn(h.lives() and pvp.stage == IN_GAME, S.zones.Z, h.pos(), h.team, bool(own) and hand[0] == own["ultra"]["object"])
+        holds = bool(own) and hand[0] == own["ultra"]["object"]
+        charge.turn(h.lives() and pvp.stage == IN_GAME, S.zones.Z, h.pos(), h.team, holds, S.zones.doing(h.u))
 
     def handle(l):
         """one order (admin window, companion, tests)"""
@@ -963,9 +977,15 @@ def _session(conn, log, pu, h, S):
             if r:
                 log(f"[GAME] impact of {r[0]} at {[round(x, 1) for x in r[1]]}")
                 ef.impact(r[0], list(r[1]))
+        elif started and m[:2] == b"\x81\2":  # op257: they start or stop holding the key at an object
+            u, on = held_key(m)
+            S.zones.holds(h.u, u, on)
         elif started and m[:2] == b"\x9b\1":  # op155: the dead player asks to respawn (F)
             if alive and not death[0]:
-                pvp.falls(h.team)
+                if S.zones.ONE_LIFE and pvp.stage == IN_GAME:
+                    falls()
+                else:
+                    pvp.falls(h.team)
             if death[0] and time.time() < max(fallen[0] + least(), kit[0]):
                 death[0] = fallen[0] + least()  # not yet: as soon as possible
             else:

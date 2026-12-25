@@ -2,9 +2,11 @@
 
 ## Not released yet
 
+**After updating, press Install again**: the new modes need more of what is on each map.
+
 Playing:
 
-- Two new modes on the 22 maps without Zone Control: **Team Deathmatch**, where each rival brought down is a point, and **Hot Shot**, where only the bounties you pick up from the ground count.
+- Seven new modes. On the 22 maps without Zone Control: **Team Deathmatch**, where each rival brought down is a point; **Hot Shot**, where only the bounties you pick up from the ground count; **Capture the Flag**; and **Bomb!**, in rounds with one life, taking turns to plant the detonator. On 15 of them, **Team Elimination**, also with one life, with a trophy that decides the round. On the 10 maps of Zone Control: **Escort**, with a vehicle to take along the map, and **Tilt**, with a vehicle that both teams push from the middle.
 - Zones follow the rules of the game. A zone of the rivals has to be cleared before it can be taken, and gives nobody points meanwhile. It is quicker with more teammates inside, and quicker still once somebody has held it. What was done stays when you leave.
 - Occupy: the zone opens 10 seconds after the start and is yours at once if you are alone in it. The next one shows, closed, 10 seconds before its turn, and the clock stops while somebody holds the zone.
 - Zone Control is played in two rounds: the teams change sides, and the second attack has to get further or be quicker. When the time is over it goes on while the attackers are on a zone. Each zone is worth 100 points, and what is halfway counts.

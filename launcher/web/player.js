@@ -254,7 +254,6 @@ function matchOptions(settings, set, off) {
       { ...pressed(m.id === S.mode), onclick: () => ask('map', { mode: m.id }) },
       h('b', {}, modeName(m.id)),
       h('small', {}, t('unit.minutes', { n: m.minutes })),
-      h('p', {}, t(`mode.${m.id}.about`)),
     );
   return [
     h('div.box.modes', {}, C.modes.map(mode)),

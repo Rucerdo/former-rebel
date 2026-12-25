@@ -1,76 +1,15 @@
 """server/kill_modes.py without the game: Team Deathmatch and Hot Shot played by bots on a real map, and every message through the real reader."""
 
 import math
-import os
-import random
 import types
 
-os.environ["FR_PREPARES"] = "0"
-
-from gamefiles.emulator import Emulator
-from server import bots as BT
 from server import kill_modes, modes
+from server.announcer import POINTS
 from server.match_state import IN_GAME, Match
-from server.navigation import NavMesh
-from server.scoreboard import Scoreboard
+from tests.bot_match import Sender, T, clock, match, run
+from tests.bot_match import valid as reads
 
-T = [1000.0]
-clock = lambda: T[0]
-BT.time = types.SimpleNamespace(time=clock)
-random.seed(5)
-OWN = (25, 33, 401, 469, 489)
-e = Emulator()
-e.uids += [bytes([k & 255, k >> 8, 1] + [7] * 13) for k in range(4000)]
-
-
-class Sender:
-    """what the room does: one message for everybody, or the one of each player"""
-
-    def __init__(self):
-        self.L, self.n, self.players = [], 100, []
-
-    def __call__(self, op, b, text=None):
-        self.L.append((op, b, text))
-        self.n += b[1] if op == 26 else 0
-
-    def each_one(self, op, f, text=None):
-        for q in self.players or [None]:
-            b = f(q)
-            b is not None and self(op, b, text)
-
-
-def match(mode, rivals, allies, arena="attica"):
-    s = Sender()
-    p = Match(s, watch=clock)
-    z = modes.create(mode, arena, s, lambda: s.n, p, lambda: None, watch=clock)
-    board = Scoreboard(s)
-    g = BT.Bots(s, lambda: s.n, z, lambda: None, lambda: True, lambda *a: None, p, NavMesh(arena), rivals, allies, thread=False, scoreboard=board)
-    p.begins()
-    z.charge()
-    g.create()
-    while p.stage != IN_GAME:
-        T[0] += 0.5
-        p.turn()
-    return s, p, z, g, board
-
-
-def run(p, z, g, seconds, each=lambda: None):
-    for _ in range(int(seconds / 0.05)):
-        T[0] += 0.0501
-        p.turn()
-        z.turn()
-        g.turn()
-        each()
-        if p.stage != IN_GAME:
-            return
-
-
-def valid(s):
-    seen = {(op, b) for op, b, _ in s.L if op in OWN or op == 43 and len(b) < 90}
-    for op, b in seen:
-        assert e.parse(op, b)[1:] == (True, 1, 0), (op, b.hex())
-    return {op for op, _ in seen}
-
+valid = lambda s: reads(s, (25, 33, 401, 469, 489))
 
 # who can play them
 for name, m in modes.MAPS.items():
@@ -112,7 +51,7 @@ people = [me, mate, rival, other]
 z.living = lambda: [(x.u, x.team, x.pos) for x in people]
 z.index = lambda who, q: 2 if q and q.u == who else next(x.i for x in (me, mate, rival, other) if x.u == who)
 picks, marks = [], []
-z.picks = lambda who, points: picks.append((who, points))
+z.picks = lambda who, what, n: picks.append((who, POINTS[what] * n))
 z.paint = lambda title, pos, owner=None, hidden=None: marks.append((owner, hidden))
 p.begins()
 p.stage = IN_GAME

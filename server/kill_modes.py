@@ -6,33 +6,40 @@ import math
 import random
 import struct
 
+from server.announcer import BOUNTY
 from server.capture import Capture, op43_props, op401_props
-from server.match_state import IN_GAME
+from server.match_state import IN_GAME, combine
 from server.scoreboard import stop, uid_bytes, varint, zz
 from server.scripts import MARK
 
-BOUNTY = 0x91416ACA  # the object of the game that is picked up
+THING = 0x91416ACA  # the object of the game that is picked up
 REACH, HEIGHT = 1.5, 2.2  # metres at which it is picked up
 STAYS = 60  # seconds on the ground
 PICKED_UP, VALUE, SOURCE_TEAM = 19, 20, 24  # places of these values among the shared ones of the game's sheet
 BOTH = 3  # both teams can pick it up
 HOT, WORTH, LEAVES = 3, 3, 3  # bounties of one life to become the Hot Shot, what each is worth to them and how many they leave
-POINTS = 50  # for the player who picks one up
 
 
-def op469(i, seconds):
-    """an object of the mode that is picked up; seconds = what it lasts, 0 to withdraw it"""
-    return b"\1" + varint(i) + b"\0" + varint(seconds) + bytes([seconds > 0]) + varint(12) + bytes([BOTH, 0]) + b"\0"
+def op469(i, seconds, on=None, teams=BOTH):
+    """an object of the mode that is picked up; seconds = what it lasts, 0 to withdraw it (or, with on, for ever). teams = one bit for each that can"""
+    return b"\1" + varint(i) + b"\0" + varint(seconds) + bytes([seconds > 0 if on is None else on]) + varint(12) + bytes([teams, 0]) + b"\0"
 
 
 def op25(i, values):
-    """whole values of an object or of a character: [(place, value)]"""
-    return varint(i) + varint(len(values)) + b"".join(zz(k) + b"\1" + zz(v) for k, v in values) + b"\0"
+    """values of an object or of a character: [(place, whole number or yes/no)]"""
+    parts = [varint(i) + varint(len(values))]
+    for k, v in values:
+        parts += [zz(k) + b"\0", v] if isinstance(v, bool) else [zz(k) + b"\1" + zz(v)]
+    return combine([*parts, False])
 
 
-def op489(i=None, team=0):
-    """whom the map marks for everybody"""
-    return b"\0" if i is None else b"\1" + varint(i) + zz(team) + struct.pack("<2f", 0, 0) + b"\0\0\0"
+def op489(*marked):
+    """whom or what the map marks for everybody: (position in the table, team, radius, height, [who attacks it], [who defends it]); only the first two are needed"""
+    b = varint(len(marked))
+    for i, team, *more in marked:
+        radius, height, *sides = more or (0, 0, (), ())
+        b += varint(i) + zz(team) + struct.pack("<2f", radius, height) + b"".join(varint(len(L)) + b"".join(map(varint, L)) for L in sides) + b"\0"
+    return b
 
 
 class Deathmatch(Capture):
@@ -41,10 +48,23 @@ class Deathmatch(Capture):
     def charge(self):
         self.roles()
 
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.marks = 0  # when the diamonds have to be drawn again
+
     def new_one(self, pos):
         pass  # no zones here
 
     store = outside = take_off = lambda self: None
+
+    def diamond(self, who):
+        """the red diamond of the game over those people, seen from everywhere"""
+        t = self.watch()
+        if self.paint and t > self.marks:
+            for u, _, p in self.living():
+                if u in who:
+                    self.marks = t + 3
+                    self.paint(MARK, p, self.index(u, None), hidden=u)
 
 
 class HotShot(Deathmatch):
@@ -56,11 +76,6 @@ class HotShot(Deathmatch):
         self.bounties = []  # [position, team of who left it, position in the table, until when]
         self.held = {}  # what each one has picked up in this life
         self.hot = None
-        self.marks = 0
-        self.living = lambda: []  # [(who, team, position)] of everybody alive (bots.py)
-        self.picks = lambda who, points: None  # somebody has picked one up
-        self.index = lambda who, q: None  # position in the table of that character, as player q sees it (bots.py)
-        self.paint = None  # draws a script of the game on somebody (room.py)
 
     def falls(self, who, team, pos):
         """somebody has died there"""
@@ -97,7 +112,7 @@ class HotShot(Deathmatch):
     def drawing(self, b):
         pos, team, i, until = b
         return [
-            (43, op43_props(i, [(BOUNTY, pos, 0.0, (1.0, 1.0, 1.0))]), "op43 bounty on the ground"),
+            (43, op43_props(i, [(THING, pos, 0.0, (1.0, 1.0, 1.0))]), "op43 bounty on the ground"),
             (469, op469(i, max(1, int(until - self.watch()))), "op469 it can be picked up"),
             (25, op25(i, [(VALUE, 1), (SOURCE_TEAM, team)]), "op25 value and team of the bounty"),
         ]
@@ -114,7 +129,7 @@ class HotShot(Deathmatch):
 
         def body(q):
             i = self.hot and self.index(self.hot, q)
-            return op489(i, team) if i else op489()
+            return op489((i, team)) if i else op489()
 
         stop(self.send, 489, body, "op489 the Hot Shot on the map")
 
@@ -138,7 +153,7 @@ class HotShot(Deathmatch):
         super().repeats()
         self.shows_hot()
 
-    def wants(self, pos, team):
+    def wants(self, pos, team, who=None):
         """the bounty a bot would go for from there, or None"""
         near = [b for b in self.bounties if math.dist(b[0], pos) < 30]
         return min(near, key=lambda b: math.dist(b[0], pos) + 10 * (b[1] == team), default=(None,))[0]
@@ -166,10 +181,7 @@ class HotShot(Deathmatch):
                         return
             elif t > b[3]:
                 self.erase_bounty(b)
-        if self.hot and self.paint and t > self.marks:  # the diamond over the Hot Shot
-            self.marks = t + 3
-            for who, _, p in people:
-                who == self.hot and self.paint(MARK, p, self.index(who, None), hidden=who)
+        self.diamond([self.hot])
 
     def secures(self, who, team):
         t = self.watch()
@@ -179,5 +191,5 @@ class HotShot(Deathmatch):
         if not self.hot and self.held[who] >= HOT and t < self.pvp.until:
             self.hot, self.marks = who, 0  # not in overtime: it would never end
             self.shows_hot()
-        self.picks(who, n * POINTS)
+        self.picks(who, BOUNTY, n)
         self.pvp.point(team, n)

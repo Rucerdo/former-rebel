@@ -34,7 +34,7 @@ Guides: [playing](docs/PLAYING.md) · [hosting a server](docs/HOSTING.md) · [ho
 
 ## What works
 
-- Five modes (Domination, Occupy, Zone Control, Team Deathmatch, Hot Shot) on 32 maps, up to 12 players, with bots that fill the gaps.
+- Ten modes (Domination, Occupy, Zone Control, Team Deathmatch, Hot Shot, Escort, Tilt, Team Elimination, Bomb, Capture the Flag) on 32 maps, up to 12 players, with bots that fill the gaps.
 - The 37 weapons with their attachments and skins, nine factions with their characters, outfits, abilities and ultras.
 - The original menus for changing loadout and faction between lives, scoreboard, score notices, medals and end screens.
 - Windows in English, Spanish, French, German, Italian and Brazilian Portuguese.

@@ -11,8 +11,18 @@ from server.scoreboard import uid_bytes, varint, zz
 
 # numbers of BCShared_ScoreEventType and ScoreEventTypeBonus (score_data.fruit of the game)
 KILL, ASSIST, CAPTURED, DEFENDS = 1, 2, 30, 37
+ESCORTED, STOPPED, CHECKPOINT, BOUNTY, SCORED = 38, 39, 40, 44, 59  # the vehicle, the bounties and what wins a round
+FLAG_TAKEN, FLAG_RETURNED, FLAG_SCORED, DEFUSED, PLANTED = 65, 66, 67, 69, 70
 SAVIOUR, OFFENSIVE, DEFENSIVE, STREAK = 1, 3, 4, 9
-POINTS = {KILL: 100, ASSIST: 50, CAPTURED: 200, DEFENDS: 5}
+POINTS = {KILL: 100, ASSIST: 50, CAPTURED: 200, DEFENDS: 5, ESCORTED: 50, STOPPED: 50, CHECKPOINT: 500, BOUNTY: 50, SCORED: 200}
+POINTS |= {FLAG_TAKEN: 50, FLAG_RETURNED: 50, FLAG_SCORED: 300, DEFUSED: 2000, PLANTED: 2000}
+CHARGES = {  # what also charges the Ultra, as its rules call it
+    BOUNTY: "TrophyPickUp",
+    FLAG_RETURNED: "Flag_Returned",
+    FLAG_SCORED: "Flag_Scored",
+    DEFUSED: "InteractionComplete",
+    PLANTED: "InteractionComplete_Attacker",
+}
 EXTRA = 25
 LASTS = 4  # points of each bonus; seconds on screen (myLifeTimeEvent)
 

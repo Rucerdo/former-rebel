@@ -45,6 +45,11 @@ To play on a server opened on your own computer, use the address shown in its **
 | Zone Control | One side attacks five zones in order, the other defends them; then they change sides. Up to three teammates take a zone faster, and each one taken adds time. The attack does not end while somebody is on a zone. Whoever gets further wins; with everything taken by both, whoever was quicker | 3 min each attack |
 | Team Deathmatch | No zones: each rival brought down is a point. First to 100 | 10 min |
 | Hot Shot | Whoever falls leaves a bounty on the ground. A rival's gives a point to whoever picks it up; a teammate's is only taken away from the others. With three in one life you become the Hot Shot: each is worth three, and you leave three when you fall. First to 125 | 10 min |
+| Capture the Flag | Take the flag of the rivals to your base. It only counts with yours at home; touch yours on the ground to send it back. The time over does not end it while a flag is out. First to 4 | 10 min |
+| Escort | The attackers take a vehicle along a path by staying beside it, quicker the more they are; with a defender there it stops, and left alone for 20 seconds it goes back. Each stop adds time and brings both teams closer. Then the teams change sides, and whoever gets further wins; with the whole path done by both, whoever was quicker | 5 min each attack |
+| Tilt | The same vehicle, starting in the middle: each team pushes it towards the other's side. Whoever takes it further wins | 10 min |
+| Team Elimination | Rounds with one life. Leave the rivals without anybody, or touch the trophy that appears after 65 seconds. First to 4 rounds; three draws end the match | 90 s each round |
+| Bomb! | Rounds with one life, taking turns to attack. Whoever steps on the detonator carries it, and plants it in 5 seconds beside one of the two terminals; it explodes after 40. Defusing it takes 7. Hold the key, or just stand still beside the terminal. First to 6 rounds | 2 min each round |
 
 ## Keys
 

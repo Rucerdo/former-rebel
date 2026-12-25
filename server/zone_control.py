@@ -27,13 +27,6 @@ class Control(Capture):
         super().__init__(*a, **k)
         self.extra = float(os.environ.get("FR_EXTRA", "90"))
 
-    defender = property(lambda s: 1 - s.attacker)
-
-    def takes_sides(self):
-        self.attacker = self.pvp.round % 2
-        self.ROLES = (2, 1) if self.attacker else (1, 2)
-        self.roles()
-
     def starts(self, team):
         return super().starts(int(team != self.attacker))
 

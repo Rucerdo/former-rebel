@@ -18,7 +18,7 @@ import types
 
 import paths
 from server import admin, attachments, equipment, modes, tables, weapons
-from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op32, op153, shot, zz
+from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op27, op32, op153, shot, zz
 from server.effects import Effects
 from server.match_state import PREPARES, Match
 from server.navigation import NavMesh
@@ -52,27 +52,6 @@ def reserved():
         return time.time() - os.path.getmtime(RESERVE) < 6
     except OSError:
         return False
-
-
-def op27(pos, yaw, agent, sheet, agent_no, health, owner=0):
-    """Creates a non-player agent (indices of the table; agent_no = number of agent, > 0)"""
-    return (
-        struct.pack("<4f", *pos, yaw)
-        + b"\0" * 6
-        + b"\2"
-        + b"\0" * 36
-        + varint(agent)
-        + varint(agent_no)
-        + b"\1\0\4"
-        + zz(health)
-        + b"\0" * 17
-        + b"\3"
-        + varint(int(owner))
-        + b"\xff\xff\xff\xff\x0f\0"
-        + varint(sheet)
-        + b"\0\x74"
-        + b"\0" * 4
-    )
 
 
 def read_order(m):

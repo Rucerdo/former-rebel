@@ -14,7 +14,7 @@ import threading
 import time
 
 import paths
-from server.match_state import IN_GAME, PREPARES, op488, varint, zz
+from server.match_state import BETWEEN, IN_GAME, PREPARES, op488, varint, zz
 
 F = paths.state("zones.json")
 NOBODY = 12
@@ -64,7 +64,8 @@ def edge(z):
     x, y, w = z["pos"]
     L = z.get("contour")
     if not L:
-        return [(RING, (x, y, w), 0.0, (2 * RADIUS, 1.0, 2 * RADIUS))]
+        across = 2 * z.get("radius", RADIUS)
+        return [(RING, (x, y, w), 0.0, (across, 1.0, across))]
     sides = [(a, b, math.dist(a, b)) for a, b in zip(L, L[1:] + L[:1])]
     return [(WALL, (a[0], y, a[1]), math.atan2(b[0] - a[0], b[1] - a[1]), (1.0, 1.0, long)) for a, b, long in sides if long > 0.01]
 
@@ -108,7 +109,7 @@ def inside(z, p):
     if not p:
         return False
     if not z.get("contour"):
-        return math.hypot(p[0] - x, p[2] - w) < RADIUS and abs(p[1] - y) < HEIGHT
+        return math.hypot(p[0] - x, p[2] - w) < z.get("radius", RADIUS) and abs(p[1] - y) < HEIGHT
     if not y - 1 < p[1] < y + z["height"]:
         return False
     d = False
@@ -160,6 +161,11 @@ class Capture:
     OVERTIME = None  # seconds of the bar that empties when the time is over and nobody is at it; 0, ends at once; None, there is no overtime
     attacker = 0
     pressed = -math.inf  # last time somebody was at it
+    ONE_LIFE = False  # nobody returns until the next round, and each round is worth one point
+    DRAWS = 3  # rounds without a winner that end the match, in those modes
+    BETWEEN = BETWEEN
+    AGAIN = None  # seconds of preparation from the second round on; None = those of the first
+    nav = None  # walkable mesh of the map (bots.py)
     arena = None  # sheet of the map in maps.json, and its points to return to the match in this mode (modes.py sets both)
     returns = ()
     phase = 0
@@ -174,6 +180,12 @@ class Capture:
         self.t = watch()
         self.before = None
         self.people = lambda e: []
+        self.living = lambda: []  # [(who, team, position)] of everybody alive (bots.py)
+        self.standing = lambda: []  # [(who, team)] of everybody alive or about to appear, even if their position is not known (bots.py)
+        self.players = lambda: set()  # who is a player and not a bot (bots.py)
+        self.picks = lambda who, what, times=1: None  # somebody has done something that gives points: the kinds of announcer.py (bots.py)
+        self.index = lambda who, q: None  # position in the table of that character, as player q sees it (bots.py)
+        self.paint = None  # draws a script of the game somewhere (room.py)
         self.on_taking = lambda team, inside: None  # team inside the zone being judged; positions of the bots of team e (bots.py)
 
     def place(self, pos, **more):
@@ -263,8 +275,29 @@ class Capture:
     def falls(self, who, team, pos):
         """somebody of that team has died there"""
 
-    def wants(self, pos, team):
-        """where a bot would go from there before anything else, or None"""
+    def wants(self, pos, team, who=None):
+        """where that bot would go from there before anything else, or None"""
+
+    def insists(self, who):
+        """whether that bot goes there even if it has seen an enemy on the way"""
+        return False
+
+    def holds(self, who, uid, on):
+        """that player starts or stops holding the key at an object of the mode"""
+
+    def doing(self, who):
+        """what that player is doing for the objective, as the rules of the Ultra call it, in the modes without zones"""
+
+    def time_over(self):
+        """the time of a round is over: the team that wins it, or None"""
+
+    def takes_sides(self):
+        """the teams take turns to attack"""
+        self.attacker = self.pvp.round % 2
+        self.ROLES = (2, 1) if self.attacker else (1, 2)
+        self.roles()
+
+    defender = property(lambda s: 1 - s.attacker)
 
     def repeats(self):
         """for whoever arrives halfway through the match"""

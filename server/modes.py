@@ -8,8 +8,11 @@ import random
 import paths
 from server import tables
 from server.capture import NOBODY, Capture
+from server.flags import Flags
 from server.kill_modes import Deathmatch, HotShot
 from server.match_state import IN_GAME, op487, varint, zz
+from server.rounds import Bomb, Elimination
+from server.vehicle import Escort, Tilt
 from server.zone_control import Control
 
 FILE = paths.state("mode.json")
@@ -107,6 +110,11 @@ MODES = {
     "zonecontrol": ("Zone Control", "4EF8D9875F2891120002D553BFFEDF15", Control, 500, 3),
     "deathmatch": ("Team Deathmatch", "4EF8D9875D1CDE0F00032C3AEB9794A9", Deathmatch, 100, 10),
     "hotshot": ("Hot Shot", "7720D958630506B0000A4A30569EEE87", HotShot, 125, 10),
+    "elimination": ("Team Elimination", "D78CAF685A53A145000011F85E72783F", Elimination, 4, 1.5),
+    "bomb": ("Bomb!", "7720D9586455AB3200030345C139D9C6", Bomb, 6, 2),
+    "flags": ("Capture the Flag", "CE92A1AE61DC68140002BBCEB697A029", Flags, 4, 10),
+    "escort": ("Escort", "4EF8D9875D5DC71E000EAB761BC7B13A", Escort, 1000, 5),
+    "tilt": ("Tilt", "3AC9E538636C2ACB0004D63BE1A978A9", Tilt, 100, 10),
 }
 
 
@@ -188,6 +196,11 @@ ICON = {
     "zonecontrol": 3327647141,
     "deathmatch": -654991376,
     "hotshot": 1892785747,
+    "elimination": -951374393,
+    "bomb": 1654344807,
+    "flags": -933799571,
+    "escort": 889114635,
+    "tilt": 889114635,
 }  # identifiers in the icon sheet of the game
 KIND = {
     "domination": 3,
@@ -195,6 +208,11 @@ KIND = {
     "zonecontrol": 18,
     "deathmatch": 0,
     "hotshot": 36,
+    "elimination": 1,
+    "bomb": 41,
+    "flags": 30,
+    "escort": 9,
+    "tilt": 37,
 }  # PvPGameModeType: picks the scoreboard of each mode (46 = one without its own)
 
 

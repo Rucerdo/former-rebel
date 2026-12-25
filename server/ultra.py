@@ -16,6 +16,10 @@ NAMES = {
     "zonecontrol": "Control2",
     "deathmatch": "TeamDeathmatch",
     "hotshot": "GameMode_012",
+    "bomb": "GameMode_017",
+    "flags": "GameMode_006",
+    "escort": "Escort",
+    "tilt": "GameMode_013",
 }  # our modes, as the rules of the game call them
 QUIET = 12  # seconds without telling the charge after using one that is not held in the hand
 LASTS = 45  # seconds until its new copy: the longest one lasts 40
@@ -123,8 +127,8 @@ class Ultra:
             self.renews = self.shown = None
             self.fresh()
 
-    def turn(self, playing, zones=(), pos=None, team=0, holds=False):
-        """playing = alive and with the match under way; holds = the Ultra is the weapon in the hand"""
+    def turn(self, playing, zones=(), pos=None, team=0, holds=False, event=None):
+        """playing = alive and with the match under way; event = what they are doing, in the modes without zones; holds = the Ultra is the weapon in the hand"""
         t = self.watch()
         dt, self.t = min(1, t - self.t), t
         if not self.owned:
@@ -135,9 +139,11 @@ class Ultra:
             self._spent(t, holds)
         if playing and pos:
             z = next((z for z in zones if inside(z, pos)), None)
-            event = z and doing(z, team, self.mode())
+            event = z and doing(z, team, self.mode()) or event
             if event:
                 self.add(event, True)
+        if playing:
+            self.add("Passive", True)  # the modes with one life charge it a little just by lasting
         if SECONDS is not None:
             self.points = min(self.most, self.points + (self.most * dt / float(SECONDS) if float(SECONDS) else self.most))
         in_use = self.renews and (holds or t - self.began < QUIET)

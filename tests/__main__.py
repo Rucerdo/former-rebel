@@ -21,7 +21,8 @@ if not os.environ.get("FR_IMAGE"):
 
     def uses_the_program(name):
         with open(os.path.join(HERE, f"test_{name}.py"), encoding="utf-8") as f:
-            return "Emulator(" in f.read()
+            text = f.read()
+            return "Emulator(" in text or "tests.bot_match" in text
 
     without = [name for name in names if uses_the_program(name)]
     names = [name for name in names if name not in without]

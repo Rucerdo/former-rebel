@@ -16,7 +16,7 @@ import threading
 import time
 
 from server import attachments, bot_moves, tables, weapons
-from server.announcer import ASSIST, CAPTURED, DEFENDS, DEFENSIVE, KILL, OFFENSIVE, SAVIOUR, STREAK
+from server.announcer import ASSIST, CAPTURED, CHARGES, DEFENDS, DEFENSIVE, KILL, OFFENSIVE, POINTS, SAVIOUR, STREAK
 from server.bot_aim import CHEST, TURNS, Aim
 from server.bot_moves import Moves, apart, towards
 from server.capture import NOBODY, inside
@@ -87,6 +87,27 @@ def uid_bytes(u):
 
 def op26(uids):
     return b"\0" + varint(len(uids)) + b"".join(map(uid_bytes, uids))
+
+
+def op27(pos, yaw, agent, sheet, agent_no, health, owner=0):
+    """Creates a non-player agent (indices of the table; agent_no = number of agent, > 0)"""
+    return (
+        struct.pack("<4f", *pos, yaw)
+        + b"\0" * 6
+        + b"\2"
+        + b"\0" * 36
+        + varint(agent)
+        + varint(agent_no)
+        + b"\1\0\4"
+        + zz(health)
+        + b"\0" * 17
+        + b"\3"
+        + varint(int(owner))
+        + b"\xff\xff\xff\xff\x0f\0"
+        + varint(sheet)
+        + b"\0\x74"
+        + b"\0" * 4
+    )
 
 
 def op32(pos, yaw, i_agent, agent_no, health, team, faction, i_ability, i_character, i_loc, ident=b"\0\0", title=""):
@@ -399,8 +420,8 @@ class Bot:
         """where to go: where an enemy was last seen (or where the shot came from), a zone that is not theirs or is being taken, or on patrol"""
         t = time.time()
         g = self.g
-        first = g.zones.wants(self.pos, self.team)
-        if first and not self.hunt:
+        first = g.zones.wants(self.pos, self.team, self.u)
+        if first and (not self.hunt or t > self.hunt[1] or g.zones.insists(self.u)):
             return list(first)
         Z = [z for z in g.zones.Z if not z.get("locked")] or g.zones.Z[:1]
         busy = self.zone and self.team != self.zone[0]["owner"] and inside(self.zone[0], self.pos)  # taking it comes first
@@ -677,6 +698,8 @@ class Bot:
         if self.u is None:
             return
         if not self.health:
+            if self.g.zones.ONE_LIFE:
+                return  # until the next round
             returns = RETURNS or max(3.5, self.g.zones.RESPAWN)
             if t - self.dead >= returns:
                 self.create()
@@ -772,7 +795,10 @@ class Bots:
         zones.on_taking = self.take
         zones.living = lambda: [(b.u, b.team, b.pos) for b in self.L if b.alive()] + [(h.u, h.team, p) for h in self.H if h.lives() for p in [h.pos()] if p]
         zones.index = lambda u, q: AGENT if q and q.u == u else next((x.i for x in (*self.L, *self.H) if x.u == u), None)
-        zones.picks = lambda u, points: self.scoreboard and self.scoreboard.add_up(u, points=points)
+        zones.picks = self.did
+        zones.nav = nav
+        zones.players = lambda: {h.u for h in self.H}
+        zones.standing = lambda: [(b.u, b.team) for b in self.L if b.alive() or b in self.waiting] + [(h.u, h.team) for h in self.H if h.lives()]
         zones.people = lambda e: [b.pos for b in self.L if b.team == e and b.alive()] + (
             [p for h in self.H if h.team == e and h.lives() for p in [h.pos()] if p] if self.room else []
         )
@@ -959,6 +985,16 @@ class Bots:
             if h.ultra:
                 h.ultra.add("Captured")
             self.scoreboard.add_up(h.u, zones=1, points=h.announcer.grant(CAPTURED) if h.announcer else 200)
+
+    def did(self, u, what, times=1):
+        """somebody has done something for the objective: points, their notice and their Ultra"""
+        h = self.human(u)
+        if h and h.announcer:
+            h.announcer.grant(what)
+        if h and h.ultra and what in CHARGES:
+            h.ultra.add(CHARGES[what])
+        if self.scoreboard:
+            self.scoreboard.add_up(u, points=POINTS[what] * times)
 
     def yours(self, u, d, weapon=None, head=False, ability_id=None, who=None):
         """a player (who; the first one if not said) has hit agent u. None = it is neither a bot nor another player"""
