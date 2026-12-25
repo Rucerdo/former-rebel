@@ -1,4 +1,4 @@
-"""server/vehicle.py without the game: Escort and Tilt played by bots on a real map, rule by rule, and every message through the real reader."""
+"""The Escort of server/vehicle.py without the game: played by bots on a real map, rule by rule, and every message through the real reader."""
 
 import math
 
@@ -23,7 +23,7 @@ for name, m in modes.MAPS.items():
     begins = [min(math.dist(path[0], p[:3]) for p in m["escort"][side][0]) for side in ("attack", "defence")]
     assert begins[0] < begins[1], (name, begins)
 
-# whole matches, only with bots
+# whole match, only with bots
 s, p, z, g, board = match("escort", 4, 4, "midway")
 assert p.limit == 1000 and p.rounds == 2 and p.lasts == 300
 far = []
@@ -31,14 +31,6 @@ run(p, z, g, 3000, lambda: far.append(z.at))
 assert p.stage == ENDED and z.attacker == 1 and max(far) > 40, (p.stage, p.points, max(far))
 valid(s)
 print("escort", p.points, "furthest", round(max(far)), "of", round(z.long), [round(r[1]) for r in p.done], "to beat", p.beat)
-
-s, p, z, g, board = match("tilt", 4, 4, "zoo")
-assert z.starts(0) != z.starts(1)
-far = []
-run(p, z, g, 1000, lambda: far.append(z.at))
-assert p.stage == ENDED and max(p.points) > 5 and max(far) - min(far) > 10, (p.stage, p.points)
-valid(s)
-print("tilt", p.points, "between", round(min(far)), "and", round(max(far)), "of", round(z.long))
 
 # Escort, one by one
 away = [9000.0, 0.0, 0.0]
@@ -117,23 +109,4 @@ while p.stage == IN_GAME:
     push(0.25, "me", "rival")  # stopped all the time
 assert p.stage == ENDED and p.winner() == 0
 
-# Tilt: the furthest counts
-s, p, z, P, picks = alone("tilt", ("me", 0, away), ("rival", 1, away), arena="zoo")
-turn(p, z)
-half = z.long / 2
-assert z.at == half and all(z.metre(q[:3]) < half for q in z.starts(0)) and all(z.metre(q[:3]) > half for q in z.starts(1))
-push(20, "me")
-assert z.at > half + 35 and p.points[0] > 25 and p.points[1] == 0 and z.side() == 0
-P["me"].pos = list(away)
-turn(p, z, 0.5)
-mine = p.points[0]
-push(30, "rival")
-assert z.at < half and p.points[0] == mine and 0 < p.points[1] < mine and z.side() == 1
-push(2, "me", "rival")
-assert z.speed == 0 and z.side() == 12
-P["me"].pos = list(away)
-while p.stage == IN_GAME:
-    push(0.25, "rival")
-assert p.points[1] == 100 and p.winner() == 1
-valid(s)
-print("vehicles fine")
+print("escort fine")

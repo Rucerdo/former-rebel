@@ -17,108 +17,11 @@ os.environ.update(
     FR_BOT_ABILITIES="0",
     FR_RIVAL_AIM="0",
 )
-from server import bridge
 from server import equipment as ER
 from server import game_server as G
-from server import modes, profiles, room, weapons
+from server import modes, room, weapons
 from server.proxy import rd_varint, varint
-from server.zstd_stream import Decoder, Encoder
-
-zz = G.zz
-R = []
-
-
-def log(t):
-    R.append(t)
-
-
-SELF = room.SELF
-f3 = lambda *p: struct.pack("<3f", *p)
-
-
-class Conn:
-    """the game: sends op2 and notes down what it receives"""
-
-    def __init__(self):
-        self.q = queue.Queue()
-        self.M = []
-        self.d = Decoder()
-        self.e = Encoder()
-        self.b = b""
-        self.k = 0
-        self.t = 0.02
-
-    def settimeout(self, t):
-        self.t = t
-
-    def recv(self, n):
-        try:
-            return self.q.get(timeout=self.t)
-        except queue.Empty:
-            raise TimeoutError
-
-    def sendall(self, d):
-        self.b += self.d.feed(d)
-        while self.b:
-            n, p = rd_varint(self.b, 0)
-            m = self.b[p : p + (n >> 1)]
-            self.b = self.b[p + (n >> 1) :]
-            op, q = rd_varint(m, 0)
-            self.M.append((op, m[q:]))
-
-    def send_to(self, *L):
-        self.q.put(self.e.feed(b"".join(varint(len(m) << 1) + m for m in L)))
-
-    def order(self, pos=(0, 0, 0), acc=b"\0"):
-        self.k += 1
-        self.send_to(
-            b"\2"
-            + varint(200)
-            + b"\1\xff"
-            + varint(2 * self.k + 1)
-            + b"\0"
-            + zz(self.k * 20)
-            + bytes(4)
-            + b"\x10\x20\x05"
-            + varint(1000)
-            + f3(*pos)
-            + bytes(12)
-            + b"\0\0\x7f"
-            + acc
-            + b"\x03"
-        )
-
-
-def put_in(title, ip, e):
-    c = Conn()
-    p = bridge.Bridge(None, ip, dict(title=title, selection=e))
-    p.pos = (-1500.0, 2.0, -460.0)
-    p.alive = True
-
-    def run():
-        profiles.use(p.profiles)
-        r = G.play_session(c, log, p)
-        print(title, "ends:", r)
-
-    def beat():
-        while p.alive:
-            p.clock = time.time()
-            time.sleep(0.2)
-
-    t = threading.Thread(target=run, daemon=True)
-    t.start()
-    threading.Thread(target=beat, daemon=True).start()
-    c.send_to(b"\0a")
-    c.send_to(b"\0b")
-    time.sleep(0.3)
-    c.send_to(b"\x63")
-    time.sleep(0.1)
-    for _ in range(45):
-        c.order()
-        time.sleep(0.005)
-    time.sleep(0.4)
-    return c, p, t
-
+from tests.pretend_player import SELF, R, f3, misread, put_in
 
 a, pa, ta = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
 S = room._S
@@ -235,30 +138,10 @@ time.sleep(1.5)
 print("turret from Bert to Ann", v, A.health)
 assert A.health < v
 # the emulator reads everything
-from gamefiles.emulator import Emulator
-from gamefiles.wire import uid_memory
-
 for q, c in (("Ann", a), ("Bert", b)):
-    e = Emulator()
-    e.uids = []
-    n = 0
-    vis = set()
-    bad = []
-    for o, m in list(c.M):
-        if o == 26:
-            e.uids += [uid_memory(u) for u in ER.uid_table(m)]
-            continue
-        if o in (2, 3, 40, 37, 401, 36):
-            continue
-        if (o, m) in vis:
-            continue
-        vis.add((o, m))
-        n += 1
-        r = e.parse(o, m)
-        if r[1:] != (True, 1, 0):
-            bad.append((o, r[1:], m[:40].hex()))
-    print(q, "messages", len(c.M), "distinct", n, "uid_table", len(e.uids), "bad", len(bad), bad[:4])
-    assert not bad and 0 <= S.n - len(e.uids) < 40
+    bad, n, size = misread(c)
+    print(q, "messages", len(c.M), "distinct", n, "uid_table", size, "bad", len(bad), bad[:4])
+    assert not bad and 0 <= S.n - size < 40
     drawn = [m for o, m in c.M if o == 43 and m[:2] == b"\3\x08"]
     assert len(drawn) >= len(S.zones.Z) and len(drawn) == len(set(drawn)), "the edge of each zone once, also for who arrives late"
     # consecutive orders from zero for each body

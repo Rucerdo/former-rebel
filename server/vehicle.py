@@ -3,6 +3,7 @@ Escort: the attackers take it from one end to the other; at each stop it waits a
 back, but never beyond the last stop. Then the teams change sides. Tilt: it starts in the middle and each team pushes it towards the other's side; whoever
 takes it further wins. The game moves it by itself along the path: it is told the speed, and now and then where it is."""
 
+import bisect
 import math
 import random
 import struct
@@ -86,7 +87,7 @@ class Vehicle(Deathmatch):
     def point(self, at):
         """the point of the path at so many metres"""
         at = max(0.0, min(self.long, at))
-        n = next((n for n in range(1, len(self.metres)) if self.metres[n] >= at), len(self.metres) - 1)
+        n = max(1, min(len(self.metres) - 1, bisect.bisect_left(self.metres, at)))
         a, b, begins, ends = self.path[n - 1], self.path[n], self.metres[n - 1], self.metres[n]
         t = (at - begins) / (ends - begins) if ends > begins else 0
         return [x + (y - x) * t for x, y in zip(a, b)]
