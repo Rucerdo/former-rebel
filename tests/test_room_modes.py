@@ -130,6 +130,13 @@ for mode, needs in (("elimination", ()), ("flags", (25, 469, 470)), ("hotshot", 
         wait(lambda: any(o == 155 for o, _ in a.M[x:]))
         stands_up(a)
         assert A.lives()  # here they do come back
+        x, before = len(b.M), time.time()
+        with S.k:
+            B.wound(500)
+        wait(lambda: any(o == 155 for o, _ in b.M[x:]))  # without asking for it, on their own after 8 seconds
+        assert 7.5 < time.time() - before < 9.5
+        stands_up(b)
+        assert B.lives()
         bad = misread(c)[0]
         assert not bad, bad[:4]
         c.q.put(b"")

@@ -1,8 +1,10 @@
 # Changes
 
-## Not released yet
+## 0.1.2
 
-**After updating, press Install again**: the new modes need more of what is on each map.
+**After updating, press Install again**: the new modes and the bots need more of what is on each map. It takes a few minutes.
+
+Most of what is new has only been checked without the game: tell us about anything that goes wrong.
 
 Playing:
 
@@ -11,15 +13,15 @@ Playing:
 - Occupy: the zone opens 10 seconds after the start and is yours at once if you are alone in it. The next one shows, closed, 10 seconds before its turn, and the clock stops while somebody holds the zone.
 - Zone Control is played in two rounds: the teams change sides, and the second attack has to get further or be quicker. When the time is over it goes on while the attackers are on a zone. Each zone is worth 100 points, and what is halfway counts.
 - Zone Control: three teammates take a zone three times as fast, and leaving it no longer loses what was done.
-- You come back sooner after dying in Domination and Occupy.
-- Bots move like players: they sprint, slide, jump, crouch and move sideways while they shoot, and their legs go where they go. They turn round at a shot nearby, warn each other, get their health back after a while and defend a zone that is being taken. Some stay to guard, others come round the side.
+- You come back sooner after dying: in Domination and Occupy, F works after about 2 seconds instead of 5. Without pressing it you come back on your own after 8 seconds, as in the game, and no longer after a minute. Each pick in the menus gives you 8 seconds more (#3).
+- Bots move like players: they sprint, slide, jump, crouch and move sideways while they shoot, and their legs go where they go (#3). They turn round at a shot nearby, warn each other, get their health back after a while and defend a zone that is being taken. Some stay to guard, others come round the side.
 - Bots see and shoot with the real walls of each map in between: they no longer hit you through a wall, and they do see you over a low one. Blasts are stopped by walls too, and what is thrown bounces on them.
 - Bots shoot their weapon at its real rate, damage and magazine, and reload. Their aim starts wide and settles while they keep you in sight. Hard is now really hard.
 - Abilities and grenades last, reach and hurt what they do in the game, and each ability takes its own time to come back. Among others: the frag waits 3.5 seconds, the EMP goes off where it lands and jams abilities and devices instead of freezing people, the incendiary drone leaves fire behind, three wires and two mines at a time, and devices have their real health.
 
 Launcher:
 
-- **Random map**, first in the list of maps, picks another one that fits the mode. The server window can shuffle its rotation.
+- **Random map**, first in the list of maps, picks another one that fits the mode. The server window can shuffle its rotation (#3).
 - With the new installer of Python and without version 3.13, the window closed at once without saying anything. Now it offers to install it and goes on by itself (#2).
 
 ## 0.1.1

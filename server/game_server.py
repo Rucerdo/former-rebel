@@ -176,7 +176,7 @@ def ultra_script():
 
 HEAD = varint(0x2FC88BF3E) + varint(0x84B8EF74504F4CAB)  # area of the body that comes with the impact (torso = ...0312743AFF)
 RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
-TERM = float(os.environ.get("FR_TERM", "60"))  # if F is not pressed, back on their own after this many seconds (leaves time to choose in the menus)
+TERM = float(os.environ.get("FR_TERM", "8"))  # if F is not pressed, back on their own this many seconds after dying, as in the original game
 AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapon and setting its ammo
 REGENERATES = float(os.environ.get("FR_REGENERATE", "5"))  # seconds without damage before healing starts (0 = never)
 
@@ -528,7 +528,7 @@ def _session(conn, log, pu, h, S):
 
     def falls():  # the player has just died
         fallen[0] = time.time()
-        death[0] = fallen[0] + (least() + TERM if least() else 1e9)
+        death[0] = fallen[0] + (max(least(), TERM) if least() else 1e9)
         h.health = 0
         pvp.falls(h.team)
         scoreboard.stage(h.u, DEAD)
@@ -890,6 +890,8 @@ def _session(conn, log, pu, h, S):
             if t:
                 log(f"[GAME] menu: {t}")
             if t and death[0]:
+                if least():
+                    death[0] = max(death[0], time.time() + TERM)
                 enqueue(max(time.time(), fallen[0] + 1.2), renew)
             if heal(m):
                 player_order[0] = m
@@ -993,7 +995,7 @@ def _session(conn, log, pu, h, S):
         elif started and m[:2] == b"\xbe\1":  # op190: loadout picked in the menu of the game
             q = loadouts.read_request(m)
             if death[0] and least():
-                death[0] = max(death[0], time.time() + 3 * TERM)  # in the menu: do not respawn halfway
+                death[0] = max(death[0], time.time() + TERM)  # in the menu: do not respawn halfway
             if q and q["kind"] in (loadouts.PUTS, loadouts.REMOVES):  # editing an own loadout: the menu waits for the confirmation
                 R = loadouts.edit(q)
                 log(f"[GAME] menu: edits {q['n']} cell {q['cell']}: {R}")

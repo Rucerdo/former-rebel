@@ -58,7 +58,7 @@ To play on a server opened on your own computer, use the address shown in its **
 | E | Ability |
 | Q | Ultra, once charged |
 | G | Grenade, or the second ability if you carry both |
-| F | Pick up a weapon from the ground. When dead, respawn |
+| F | Pick up a weapon from the ground. When dead, respawn (after 8 seconds you come back on your own) |
 | Space | Jump. Running towards a high edge, climb |
 | C, Z | When dead: change loadout, change faction |
 | Tab | Scoreboard |
