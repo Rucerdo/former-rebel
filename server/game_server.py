@@ -21,9 +21,9 @@ from server.announcer import Announcer, Medals
 from server.bots import STREAKS, Human, mounted_weapon, op24, op437
 from server.doors import Doors
 from server.effects import GRENADE, KILLSTAR, M79, SAW
-from server.match_state import IN_GAME, PREPARES
+from server.match_state import ENDED, IN_GAME, PREPARES
 from server.op_names import NAMES
-from server.placement import Placement
+from server.placement import Arrival, Placement
 from server.scoreboard import ALIVE, DEAD, I_AM
 from server.ultra import Ultra
 
@@ -69,6 +69,16 @@ OUTPUT = tuple(map(float, os.environ["FR_OUTPUT"].split())) if os.environ.get("F
 
 def respawn(p):
     return varint(AGENT) + struct.pack("<4f", *p[:3], p[4] if len(p) > 4 else 0) + b"\0" * 5  # op155 phase 0: places the character (only if dead)
+
+
+def op452(p):
+    """load this place before being there. The number tells the old ones apart: with the highest one it always counts"""
+    return varint(0xFFFFFFFF) + struct.pack("<3f", *p[:3])
+
+
+def op75(i, p, heading, reason=3):
+    """the first appearance of a character, at that exact place (2). Reason 3 = in a match; the game answers with the op483"""
+    return varint(i) + zz(2) + bytes([reason]) + b"\0\0\0" + struct.pack("<4f", *p[:3], heading)
 
 
 def op480(i, now, waits, forced):
@@ -480,6 +490,7 @@ def _session(conn, log, pu, h, S):
     phase = None
     gates = Doors(send, uid_table, S.arena, reader)
     store = Placement()  # hold them at the spawn while the floors load
+    arrival = Arrival()
 
     def spawn_point():
         """Where the player appears: at the original points of the map, or at FR_OUTPUT"""
@@ -495,6 +506,20 @@ def _session(conn, log, pu, h, S):
         if not tp and store.look(p):
             log(f"[GAME] sinks at the spawn ({p[1]:.1f}, ground {spot[1]:.1f}): up, time {store.tries}, {time.time() - store.t0:.1f} s")
             tp = (*spot[:3], 5, h.yaw())
+        elif not tp and not store.active and store.seen:
+            log(f"[GAME] walks {time.time() - store.t0:.1f} s after appearing")
+
+    def arrives():
+        """the game is told that the first appearance is over, so that it does not hold them so long every time they come back"""
+        nonlocal spot
+        p = h.pos()
+        now = arrival.turn(pvp.stage == IN_GAME, p)
+        if now == arrival.LOADS:
+            send(452, op452(p), "op452 loads where they are")
+        elif now == arrival.LANDS:
+            spot = (p[0], p[1] + 0.3, p[2], 13, h.yaw())
+            store.places(spot)
+            send(75, op75(AGENT, spot, spot[4]), "op75 first appearance")
 
     def tick():
         """on entry the game loses the heading while it loads and stays looking at 0: it is given again unless the player has moved it"""
@@ -948,6 +973,8 @@ def _session(conn, log, pu, h, S):
             send(17, ammo_of(grenade[0], 1), "op17 grenade restocked")
         if alive and store.active:
             sustain()
+        if alive and not tp and not death[0] and pvp.stage < ENDED and (store.seen or not store.active):
+            arrives()
         if pending and time.time() >= pending[0][0] and not pu.orders:
             r = cooldown(pending.pop(0)[1], uid_table(), uses)
             uses += 1
@@ -1191,6 +1218,10 @@ def _session(conn, log, pu, h, S):
             if r:
                 log(f"[GAME] impact of {r[0]} at {[round(x, 1) for x in r[1]]}")
                 ef.impact(r[0], list(r[1]))
+        elif started and m[:2] == b"\xe3\3":  # op483: how their first appearance goes
+            if arrival.says(m[-1] >> 1):
+                log("[GAME] has arrived")
+                send(300, varint(AGENT), "op300 nothing else to load")
         elif started and m[:2] in (b"\x86\3", b"\xc6\3", b"\xe6\2", b"\xef\2"):
             try:
                 follows(m)

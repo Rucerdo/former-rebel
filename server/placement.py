@@ -5,6 +5,7 @@ import math
 import time
 
 SINKS, STEPS, EVERY, CAP = 1.0, 1.5, 0.4, 60  # metres below, metres walked, seconds between notices and cap
+LOADING, FINISHED = 2, 2  # seconds given to load the place before arriving, and how the game says that they have arrived (op483)
 
 
 class Placement:
@@ -49,3 +50,34 @@ class Placement:
         self.another = t + EVERY
         self.tries += 1
         return True
+
+
+class Arrival:
+    """The first appearance has to be finished the way the game expects: with its own message and with the match on. Until then, every time they come
+    back it holds them until the last detail of the place is loaded, for up to 15 seconds; afterwards, only until there is ground to walk on"""
+
+    LOADS, LANDS = "loads", "lands"
+
+    def __init__(self, watch=time.time):
+        self.watch = watch
+        self.step, self.t0 = None, 0
+        self.done = False
+
+    def turn(self, playing, p):
+        """what has to be told to the game now: to load where they are, and a while later that they have arrived. None = nothing"""
+        t = self.watch()
+        if self.done or not p or self.step == self.LANDS:
+            return None
+        if not self.step:
+            self.step, self.t0 = self.LOADS, t
+            return self.LOADS
+        if playing and t > self.t0 + LOADING:
+            self.step, self.t0 = self.LANDS, t
+            return self.LANDS
+        return None
+
+    def says(self, state):
+        """the game says how the first appearance goes; True the first time it is finished"""
+        first = state == FINISHED and not self.done
+        self.done = self.done or first
+        return first

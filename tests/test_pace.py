@@ -186,4 +186,18 @@ L = [(o, m) for o, m in a.M[x:] if o in (36, 155)]
 z = next(k for k, (o, _) in enumerate(L) if o == 155)
 moves = [k for k, (o, m) in enumerate(L[z:]) if o == 36 and len(m) > 12]
 assert A.lives() and len(moves) == 1 and moves[0] < 8, moves
+# the first appearance: the game is told to load the place, and with the match on, that they have arrived. When it says so, nothing else to load
+place = struct.unpack_from("<3f", [m for o, m in a.M if o == 36 and len(m) > 12][-1][-16:])
+pa.pos = place
+t = time.time()
+while not any(o == 75 for o, _ in a.M) and time.time() - t < 15:
+    if S.pvp.stage == G.IN_GAME and time.time() - t > 0.5:
+        pa.pos = (place[0] + 5, *place[1:])
+    a.order()
+    time.sleep(0.03)
+assert [o for o, _ in a.M if o in (452, 75, 300)] == [452, 75], [(o, m.hex()) for o, m in a.M if o in (452, 75, 300)]
+for state in (1, 2, 2):
+    a.send_to(varint(483) + varint(G.AGENT) + zz(state))
+time.sleep(0.3)
+assert [m for o, m in a.M if o == 300] == [varint(G.AGENT)] and sum(o == 75 for o, _ in a.M) == 1
 print("good")
