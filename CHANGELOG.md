@@ -4,7 +4,7 @@
 
 Checked without the game only: tell us about anything that goes wrong.
 
-**After updating, press Install again**: there is a new list, that of the emojis. It takes a few minutes.
+**After updating, press Install again**: there are new lists, those of the emojis and of the final scenes, and the picture of the smoke grenade. It takes a few minutes.
 
 - **No more going back to the base.** After dying, the server could take you to your spawn when you had already been walking for up to nine seconds, if you had been aiming, sprinting or using something. Now it places you at once and only once.
 - **Devices break.** Turrets, Spiderbots and drones now show how they are destroyed and go away: the game did not believe the health that the server told it. Bullets that pass through one always count.
@@ -13,6 +13,11 @@ Checked without the game only: tell us about anything that goes wrong.
 - **Red marks round the sight** show where the shots that hit you come from.
 - **What each faction has all the time works.** The bullets of the Cleaners set on fire; DedSec makes another grenade 15 seconds after throwing one, and the others get theirs back when they respawn; devices do not see the Wolves; those of Echelon do not give themselves away when they shoot; the Highwaymen shoot and reload faster with each kill; Libertad heals whoever is near; and GS-Kommando has a helmet against hits in the head. It is the same for the bots.
 - **The minimap shows the rivals who shoot**, for a second, unless they have a silencer.
+- **Smoke grenade.** It can be chosen in your own loadouts. Bots do not see through it.
+- The screen shows how many you have brought down without dying.
+- **The best player of the match has their scene at the end**, with one of 48 animations on the stage of each map. On the results, each player can give an emoji to somebody of their team, and the bots do it too. The summary now has the kills, deaths, assists and points of everybody.
+- Healing your team, stopping damage with a shield and breaking the devices of the rivals give points, with their notice on the screen.
+- The bubble of the AEGIS shows the hits that it takes.
 - **The melee attack hurts**: 70, or 140 with the Hidden Blade of the Assassins held down.
 - The death screen has its countdown, and the emoji you answer with shows beside that kill for everybody. The buttons to choose it have their pictures. Bots answer too.
 - **No more jerks.** The server told the game a wrong time with every movement, and the game kept correcting itself: it has been so since the first version. The bots and the other players also move smoothly now, at the pace the game expects, whatever the connection does. And when the game takes the whole processor, the server no longer falls behind: it goes first, and writing its log no longer makes the match wait.
@@ -27,6 +32,8 @@ Checked without the game only: tell us about anything that goes wrong.
 - Hijack takes the device of a rival you aim at and makes it yours. If there is none, it comes back sooner.
 - Ultras: the Purifier burns, the shotgun and the bubble of the AEGIS work, the Flash Shield blinds whoever is in front, the Apple of Eden takes you to the rival you aim at, and Lockout leaves the rivals without abilities.
 - An ability comes back counting from when its effect ends, and one that you ready and put away is not lost.
+
+Thanks to the **BattleCat** team: playing on their server we saw that the passives, the minimap, the smoke grenade, the counter, the final scene and those points were missing here. More in [THIRD_PARTY.md](THIRD_PARTY.md).
 
 Licence: the project is now under the GNU GPL, version 3, instead of CC BY-NC-SA 4.0. It can be mixed with other programs under that licence, and whoever shares a changed version has to give its source code.
 

@@ -31,7 +31,7 @@ ABILITY_PICTURES = {
     "skill016": "ui_skill_fac012_barbedwire",
     "skill017": "ui_fac012_ads",
 }
-GRENADES = ("frag", "sticky", "emp", "flashbang", "proximity_mine")
+GRENADES = {g: "ui_grenade_" + g for g in ("frag", "sticky", "emp", "flashbang", "proximity_mine")} | {"smoke": "ui_gadget008"}
 RARITIES = ("Legendary", "Epic", "Rare", "Common")
 SUMS = ("Rate of Fire", "Short Range")  # what the attachments add, for the figures under the weapon
 
@@ -56,10 +56,9 @@ def _ability(uid):
 
 @functools.lru_cache(1)
 def grenades():
-    """{object: picture}, the ones of the official loadouts"""
+    """{object: picture}"""
     W = tables.load("weapons")
-    used = dict.fromkeys(e["grenade"] for e in tables.load("loadouts"))
-    return {u: f"{LOOSE}grenade renders/ui_grenade_{next((g for g in GRENADES if g in W[u]['id'].lower()), 'frag')}.dds" for u in used}
+    return {u: f"{LOOSE}grenade renders/{next((GRENADES[g] for g in GRENADES if g in W[u]['id'].lower()), 'ui_grenade_frag')}.dds" for u in weapons.GRENADES}
 
 
 def _finished(d):

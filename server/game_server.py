@@ -16,9 +16,9 @@ from server.zstd_stream import Decoder, Encoder
 
 CONNECTION_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
 
-from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, passives, profiles, room, scripts, skills, weapons
+from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, mvp, passives, profiles, room, scripts, skills, weapons
 from server.announcer import Announcer, Medals
-from server.bots import Human, mounted_weapon, op437
+from server.bots import STREAKS, Human, mounted_weapon, op24, op437
 from server.doors import Doors
 from server.effects import GRENADE, M79
 from server.match_state import IN_GAME, PREPARES
@@ -598,6 +598,7 @@ def _session(conn, log, pu, h, S):
         return h.double.ms + 1 if others else player_clock[0]
 
     h.clock = clock
+    h.counts = lambda n: send(24, op24(ef.paint.put(STREAKS)[0], n), f"op24 {n} without dying")
     h.lives = lambda: alive and not death[0]
     h.yaw = lambda: pu.look
     h.wound = damage
@@ -675,8 +676,8 @@ def _session(conn, log, pu, h, S):
             if t["node"] == skills.HIJACK:
                 recharge(effects.EQUIP["hijack"], effects.COOLDOWN["hijack"] if good else effects.MISSED)
 
-    def blow(u, d, what, weapon=None):
-        device = ef.touches(u, d, S.ap)
+    def blow(u, d, what, weapon=None, at=None):
+        device = ef.touches(u, d, S.ap, at and weapon and (ef.paint.put(weapon)[0], at))
         device == 2 and charge.add("SkillDestroyed")
         if not device:
             rv.yours(u, d, weapon, what == "head", who=h, melee=what == "melee")
@@ -1031,7 +1032,7 @@ def _session(conn, log, pu, h, S):
                 d = math.dist(p, q) if p and q else 0
                 if h.faction == passives.CLEANERS:
                     d /= passives.SHORTER
-                blow(u, attachments.damage(con, carries(con), d, head_bytes), "head" if head_bytes else "body", con)
+                blow(u, attachments.damage(con, carries(con), d, head_bytes), "head" if head_bytes else "body", con, (room.read_shot(m) or [None] * 3)[2])
                 rv.passives.lights(h, u, con)
             t = menus.faction(m)
             if t:
@@ -1146,6 +1147,8 @@ def _session(conn, log, pu, h, S):
                 log(f"[GAME] cannot read what the ability says: {e!r}")
         elif started and m[:2] == b"\xc3\1":  # op195: a melee attack
             strikes(m)
+        elif started and m[:2] == b"\xec\3":  # op492: at the end, an emoji for somebody of the team
+            S.show.gives(h.u, *mvp.read_vote(m))
         elif started and m[:2] == b"\xdc\3":  # op476: the emoji with which they answer to their death
             scoreboard.reacts(h.u, *skills.read_reaction(m))
         elif started and m[:2] == b"\x81\2":  # op257: they start or stop holding the key at an object

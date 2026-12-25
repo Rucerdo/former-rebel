@@ -169,7 +169,7 @@ class _World:
 
     def __init__(self, archive, world):
         self.volumes, self.scripts, self.points, self.paths = {}, [], {}, {}
-        self.spawns, self.barriers, self.doors = [], [], []
+        self.spawns, self.barriers, self.doors, self.stages = [], [], [], collections.defaultdict(list)
         seen = set()
         for tag, node in _entities(archive, world):
             uid, name = bv2.uid(node["uid"]), str(node.get("name", ""))
@@ -184,6 +184,7 @@ class _World:
             elif node.get("type") == "Dummy":
                 position, rows = _position(node)
                 self.points[uid] = [*(round(v, 2) for v in position), round(math.degrees(math.atan2(rows[0][2], rows[2][2])))]
+                name.endswith("/MvpPosition") and self.stages[tag].append(self.points[uid])
             elif isinstance(node.get("coreVolume"), dict):
                 self.volumes[uid] = tag, node
             elif "spawnPointType" in node:
@@ -264,6 +265,8 @@ def _build_world(archive, uid, sheets):
     world = _World(archive, uid)
     by_layer = {sheets[m]["uid"]: m for m in WORLDS[uid]}
     maps = {m: {**sheets[m], "world": uid, **_map(world, sheets[m]["uid"]), **_objects(world, sheets[m]["uid"])} for m in WORLDS[uid]}
+    for m, found in maps.items():  # where the best player of the match is shown at the end
+        found["stages"] = sorted(world.stages[sheets[m]["uid"]])
     centres = [(z["position"], m) for m, found in maps.items() for z in found["zones"].values()]
 
     def owner(tag, p):

@@ -189,7 +189,11 @@ class Scoreboard:
         stop(self.send, 476, lambda q: varint(k) + varint(i) + varint(self.sees(dies, q)["i"]), f"op476 {self.J[dies]['title']} reacts to their death")
 
     def order(self, q=None):
-        return [[self.sees(u, q)["i"] for u, j in sorted(self.J.items(), key=lambda x: -x[1]["points"]) if j["team"] == e] for e in (0, 1)]  # the best first
+        """the sheets of each team, as that player sees them, the best first"""
+        return [[j | self.sees(j["u"], q) for j in self.best() if j["team"] == e] for e in (0, 1)]
+
+    def best(self):
+        return [j | {"u": u} for u, j in sorted(self.J.items(), key=lambda x: (-x[1]["points"], -x[1]["kills"], x[1]["deaths"]))]
 
     def zero(self):
         for u, j in self.J.items():

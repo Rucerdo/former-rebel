@@ -16,7 +16,7 @@ import threading
 import time
 
 from server import attachments, bot_mind, bot_moves, tables, weapons
-from server.announcer import ASSIST, CAPTURED, CHARGES, DEFENDS, DEFENSIVE, KILL, OFFENSIVE, POINTS, SAVIOUR, STREAK
+from server.announcer import ASSIST, CAPTURED, CHARGES, DEFENDS, DEFENSIVE, KILL, OFFENSIVE, PIECE, POINTS, SAVIOUR, STREAK
 from server.bot_aim import CHEST, TURNS, Aim
 from server.bot_moves import Moves, apart, towards
 from server.capture import NOBODY, inside
@@ -249,6 +249,14 @@ def agent_health(i, v):
     return varint(i) + b"\2\x10\2" + zz(v) + zz(v)
 
 
+STREAKS = "9F7DE20C6509D38D00033101F5E75292"  # the statistic of the game: kills without dying
+
+
+def op24(i, n):
+    """a statistic of the match (i = its index): with that of the kills without dying, the game shows the counter"""
+    return b"\1" + varint(i) + varint(n) + b"\0\0"
+
+
 class Human:
     """a real player, as bots, abilities and the others see them. wound(n) = takes health from them, returns True if they die"""
 
@@ -258,8 +266,10 @@ class Human:
         self.yaw = yaw or (lambda: 0)
         self.healing = healing or (lambda n: None)
         self.extra = extra or (lambda n: None)
-        self.streak = 0
+        self._streak = 0
+        self.counts = lambda n: None  # their game shows how many they have brought down without dying
         self.guard = 0
+        self.helped = {}  # health given and damage stopped that have had no points yet
         self.is_mine = (
             weapons.M4,
             False,
@@ -274,6 +284,16 @@ class Human:
         self.faction = None
         self.clock = lambda others=False: 1  # one that their game, or those of the others, has not seen yet
         self.health = 100
+
+    @property
+    def streak(self):
+        """how many they have brought down without dying"""
+        return self._streak
+
+    @streak.setter
+    def streak(self, n):
+        n != self._streak and self.counts(n)
+        self._streak = n
 
 
 class Bot:
@@ -1132,6 +1152,13 @@ class Bots:
             h.ultra.add(CHARGES[what])
         if self.scoreboard:
             self.scoreboard.add_up(u, points=POINTS[what] * times)
+
+    def helps(self, h, what, amount):
+        """a player has given that much health to their team, or stopped that much damage: every so much there are points"""
+        n = h.helped.get(what, 0) + amount
+        h.helped[what] = n % PIECE
+        for _ in range(int(n // PIECE)):
+            self.did(h.u, what)
 
     def yours(self, u, d, weapon=None, head=False, ability_id=None, who=None, melee=False, burn=False):
         """a player (who; the first one if not said) has hit agent u. None = it is neither a bot nor another player"""

@@ -33,7 +33,7 @@ CHANGES = (
     (CLIENT[1], os.path.join("certs", "clientkey.pem"), ".orig"),
 )
 # what is built from the player's own copy: (module, file that shows it has been done, text while it works). All of them receive what read_program returns
-TABLES_VERSION = 5  # raise it when gamefiles/ writes something different: those of the previous version are made again
+TABLES_VERSION = 6  # raise it when gamefiles/ writes something different: those of the previous version are made again
 TABLES_FILE = "tables_version.json"
 TABLES = (
     ("gamefiles.services", paths.data("services.json"), "install.reading_tables"),

@@ -17,11 +17,11 @@ import traceback
 import types
 
 import paths
-from server import admin, attachments, equipment, modes, passives, sight, tables, weapons
+from server import admin, attachments, equipment, modes, mvp, passives, sight, tables, weapons
 from server.bot_moves import EVERY
 from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op27, op32, op153, shot, zz
 from server.effects import HOLD, SHEET, Effects
-from server.match_state import PREPARES, Match
+from server.match_state import NAMED, PREPARES, Match
 from server.navigation import NavMesh
 from server.proxy import rd_varint, varint
 from server.scoreboard import Scoreboard, bot_account
@@ -219,6 +219,7 @@ class Double:
         self.ms = 0  # clock of its orders, and the number and clock of the last one of its game
         self.latest = None
         self.preview = None
+        self.wears = None  # what they chose
 
     def new_uid(self):
         return PERSONAL + "%016X" % random.randrange(1 << 40, 1 << 48)
@@ -238,6 +239,7 @@ class Double:
         S.send(26, op26(U + [ANNOUNCER]), "op26 double")
         S.fresh(h.i)
         self.red = []
+        self.wears = e
         self.n = -1
         self.ms = 0
         self.anchor = self.preview = None
@@ -385,6 +387,8 @@ class Room:
         )
         self.E = []
         self.efb = self.effects(nobody, None)  # abilities and grenades of the bots
+        self.show = self.pvp.show = mvp.Show(self)
+        self.pvp.names = lambda: self.efb.paint.put(NAMED)[0]
 
     def start_up(self):
         threading.Thread(target=self.run, daemon=True).start()
@@ -578,6 +582,7 @@ class Room:
         if not reserved():
             self.rv.turn()
             self.efb.turn()
+            self.show.turn()
 
     def rotate(self):
         """at the end of the match: the next one of the rotation, if any"""
@@ -605,6 +610,7 @@ class Room:
             return
         self.mode, self.arena = mode, arena
         self.zones.take_off()
+        self.show.ends()
         i = self.n
         for e in self.E:
             e.outside()

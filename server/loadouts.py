@@ -60,7 +60,6 @@ def clean(L):
     """loadouts from outside: only weapons, attachments and grenades that exist"""
     from server import attachments
 
-    G = {e["grenade"] for e in weapons.OFFICIAL_LOADOUTS}
     R = []
     for d, x in zip(factory(), L if isinstance(L, list) else []):
         if isinstance(x, dict):
@@ -69,7 +68,7 @@ def clean(L):
                 if isinstance(u, str) and u in CARRIED and (u in CARRIED_PISTOLS) == (a == "secondary"):
                     d[a] = u
                     d[k] = [y for y in m if isinstance(y, str) and attachments.slot(u, y) is not None][:MAX] if isinstance(m, list) else []
-            if x.get("grenade") in G:
+            if x.get("grenade") in weapons.GRENADES:
                 d["grenade"] = x["grenade"]
             g = x.get("mounted")
             d["mounted"] = (

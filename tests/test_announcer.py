@@ -60,8 +60,18 @@ g.yours(r1.u, 100)
 assert grant == [(1, r1.title, []), (1, r2.title, [A.SAVIOUR]), (2, r3.title, []), (1, r1.title, [A.STREAK])], grant
 J = F.J
 assert J[BT.SELF]["assists"] == 1 and J[am.u]["assists"] == 1 and J[am.u]["kills"] == 1 and J[BT.SELF]["kills"] == 3
+# health given: 25 points each 50, and what is left over counts for the next one
+n, p = len(grant), J[BT.SELF]["points"]
+g.helps(g.H[0], A.HEALED, 30)
+assert len(grant) == n
+g.helps(g.H[0], A.HEALED, 75)
+assert [x[0] for x in grant[n:]] == [A.HEALED] * 2 and J[BT.SELF]["points"] == p + 50 and g.H[0].helped == {A.HEALED: 5}
+seen, before = [], g.streak
+g.H[0].counts = seen.append
+r1.health = 100
+g.yours(r1.u, 100)
 g.note_down(r1.u, BT.SELF)
-assert g.streak == 0
+assert g.streak == 0 and seen == [before + 1, 0], seen  # the counter on the screen
 print("good")
 # kill feed (op34) and weapon of the shot
 from server import game_server as G
@@ -71,6 +81,7 @@ a = G.weapon_of_shot(m)
 assert a in tables.load("weapons")
 assert G.weapon_of_shot(b"\2\3") is None
 e.uids = [bytes(16)] + [bytes([i % 255 + 1]) * 16 for i in range(1, 600)]
+assert e.parse(24, BT.op24(5, 7))[1:] == (True, 1, 0)
 S2 = []
 n = [300]
 

@@ -66,6 +66,12 @@ Some of the most used messages, from the server unless stated:
 | 389, 538, 541 | The weapon of a device: its shots and what it stops in the air |
 | 367 | The game names an object it has just made, and waits for the server to give it back with that name |
 | 334, 480 | Clock and countdowns of the death screen |
+| 7, 524 | Whom a player sees, and which rivals show on the minimap because they have shot |
+| 24 | Rivals brought down without dying, for the counter |
+| 115 | A scene of the game: ready, play and stop. The one of the best player, with a double dressed like them |
+| 149 | Somebody hits an object of an ability |
+| 285 | Summary of the match, with the figures of each player |
+| 491, 492 | The emojis that a team gives each other at the end, and the one a player gives |
 | 476 | The emoji that whoever has died answers with (both ways) |
 | 390 | Whom the player aims at with an ability, and which ones are good (both ways) |
 | 547 | What was thrown is good |
@@ -95,6 +101,7 @@ Environment variables, all optional. The usual ones have a place in the windows.
 | `FR_MODE`, `FR_MAP`, `FR_MINUTES`, `FR_LIMIT`, `FR_PREPARES` | The match and its warm-up in seconds |
 | `FR_RIVALS`, `FR_ALLIES`, `FR_RIVAL`, `FR_RIVAL_*` | Bots: how many, level and behaviour (`server/bots.py`) |
 | `FR_COOLDOWN`, `FR_RESPAWN` | Seconds of the abilities and the respawn |
+| `FR_GRENADE_COOLDOWN` | Seconds until everybody has another grenade. Without it, as in the game: on respawning |
 | `FR_ULTRA` | Seconds for the ultra to fill by just waiting (0 = always full). Without it, only as in the game: kills, assists and the objective |
 | `FR_SCENERY=light` | Leaves out the scenery the game keeps for good graphics cards |
 | `FR_IMAGE` | Only for the tests that run the game's own code: a file with its whole program as it is in memory. The project neither makes it nor needs it |

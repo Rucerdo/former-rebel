@@ -238,7 +238,7 @@ g, ef, q = mount((0, 0, 11), (9, 0, 30))
 ef.paint = lambda a, p, d=None, o=None, r=None: G.append((a, p))
 H = []
 ef.me.wound = H.append
-frag, adh, _, blind_until, landmine = E.GRENADE
+frag, adh, _, blind_until, landmine, _ = E.GRENADE
 ef.launch(frag, (0, 1.5, 0), (0, 0.25, 0.97))
 run_for(ef, 3.4)
 assert not G
@@ -375,7 +375,9 @@ run_for(ef, 0.5)
 ef.C[0].k.due = 0
 run_for(ef, 0.1)
 (u, x), *more = ef.targets({}).items()  # the wire of a rival
-assert not more and x["health"] == 1 and ef.targets({}, 1) == {} and ef.touches(u, 30, {}) == 2
+assert not more and x["health"] == 1 and ef.targets({}, 1) == {} and ef.touches(u, 30, {}, (5, (1.0, 2.0, 3.0))) == 2
+(b,) = {b for o, b in Q if o == 149}  # and everybody is told that it has been hit
+assert e.parse(149, b)[1:] == (True, 1, 0) and b.endswith(E.struct.pack("<3f", 1, 2, 3) + b"\1\0\0" + E.struct.pack("<f", 30))
 run_for(ef, 0.1)
 assert not ef.C and 401 in [o for o, _ in Q][-3:], [o for o, _ in Q][-4:]
 print("devices fine")
@@ -416,6 +418,19 @@ g, ef, q = mount((0, 0, 30))
 ef.shoot([0, 1.5, 0])
 run_for(ef, 2)
 print("m79 leaves the rival at", g.L[0].health)
+
+# the smoke: it comes out where it lands, nobody sees through it for ten seconds and whoever is inside notices it
+g, ef, q = mount((0, 0, 30))
+assert ef.launch(E.MODEL["smoke"], [0, 1.5, 0], [0, 0.2, 0.9]) == "smoke"
+run_for(ef, 3)
+(cloud,) = ef.C
+x, y, far = cloud.pos
+assert cloud.what == "cloud" and 5 < far < 20 and abs(x) < 0.1
+assert g.cover((0, 0, 0), (0, 0, 30)) and g.cover((0, 0, far), (0, 0, 30))
+assert not g.cover((0, 0, 0), (0, 0, 2)) and not g.cover((6, 0, 0), (6, 0, 30)) and not g.cover((0, 5, 0), (0, 5, 30))
+assert E.in_smoke(cloud.pos, (x, y - 1, far), 1.8) and not E.in_smoke(cloud.pos, (x, y - 2, far), 1.8)
+run_for(ef, 10)
+assert not ef.C and not g.cover((0, 0, 0), (0, 0, 30)) and g.L[0].health == 100
 assert not ef.C
 g, ef, q = mount((0, 0, 18), (0, 0, 80))
 G.clear()

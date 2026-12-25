@@ -154,6 +154,11 @@ class ScriptRunner:
             self.objects.remove(o)
             stop(self.send, 401, lambda q: op401(o.place(q)[0]) if o.place(q) else None, "op401 removes the object")
 
+    def hit(self, o, d, by):
+        """somebody hits it: the script that keeps it hears it and shows it. by = (index of the weapon, where)"""
+        b = lambda q: varint(1) + varint(self.owner_of(self.owner, q)) + varint(o.place(q)[0]) + varint(by[0]) + struct.pack("<3f", *by[1])
+        stop(self.send, 149, lambda q: b(q) + b"\1" + zz(0) + zz(0) + struct.pack("<f", d) if o.place(q) else None, None)
+
     def hurt(self, o, health):
         """what it has left"""
         b = lambda k: b"\3" + varint(1 << 13) + b"\1" + varint(k) + b"\x08" + struct.pack("<f", health) + b"\0"

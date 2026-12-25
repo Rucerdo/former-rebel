@@ -37,13 +37,17 @@ for n, g, k, wins in (
     print("good:", n, state, len(o), "messages")
 
 # final summary: op285 exact (not a byte missing or left over) and with the teams in their place
+import struct
+
 from gamefiles.emulator import Emulator
 from server.match_state import op285
+from server.scoreboard import MINE, account
 
 _e = Emulator()
 _e.uids = [bytes(16)] + [i.to_bytes(16, "little") for i in range(1, 400)]
 for _E in ([], [[5]], [[1, 200], [9, 300, 7]], [[1, 2, 3, 4], [5, 6, 7, 8]], [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]]):
-    _o, *_r = _e.parse(285, op285(1, 0, 0, _E))
+    _S = [[dict(i=i, ident=account(MINE), title=f"P{i}", kills=i, deaths=2, assists=3, zones=0, points=100 * i) for i in L] for L in _E]
+    _o, *_r = _e.parse(285, op285(1, 0, 0, _S, 390))
     assert _r == [True, 1, 0], (_E, _r)
     _p = _e.read_u64(_o + 0x58)
     assert [_e.read_u32(_p + x) for x in (0xDFE0, 0xDFE4, 0xDFE8)] == [1, 0, 0]
@@ -51,7 +55,12 @@ for _E in ([], [[5]], [[1, 200], [9, 300, 7]], [[1, 2, 3, 4], [5, 6, 7, 8]], [[1
         _a = _p + 0x268 + 0x1268 * _k
         _j = _e.read_u64(_a + 8)
         _n = _e.read_u32(_a + 0x10) & 0x7FFFFFFF
-        assert [(int.from_bytes(_e.read(_j + 0x308 * i + 0x200, 16), "little"), _e.read_u32(_j + 0x308 * i + 0x210)) for i in range(_n)] == [
-            (x, _k) for x in (_E[_k] if _k < len(_E) else [])
-        ]
+        assert [
+            (
+                int.from_bytes(_e.read(_j + 0x308 * i + 0x200, 16), "little"),
+                _e.read(_j + 0x308 * i + 0x210, 38),
+                struct.unpack("<f", _e.read(_j + 0x308 * i + 0x88 + 4 * 11, 4))[0],
+            )
+            for i in range(_n)
+        ] == [(x, account(MINE), x) for x in (_E[_k] if _k < len(_E) else [])]
 print("final summary fine")

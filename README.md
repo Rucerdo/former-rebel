@@ -12,6 +12,8 @@ To everybody who made this game: designers, programmers, artists, animators, mus
 
 This project comes from that affection and from nothing else. It is not a protest or a business, and it does not try to take credit for your work: everything that makes the game worth coming back to is yours. We only want to be able to play one more match, and to keep it from being forgotten.
 
+And to the **BattleCat** team, who are bringing the game back too. They let us play on their server, and there we saw what we were missing. The list is in [THIRD_PARTY.md](THIRD_PARTY.md).
+
 ## What you need
 
 - Windows 10 or 11, 64 bits.
@@ -35,8 +37,8 @@ Guides: [playing](docs/PLAYING.md) · [hosting a server](docs/HOSTING.md) · [ho
 ## What works
 
 - Ten modes (Domination, Occupy, Zone Control, Team Deathmatch, Hot Shot, Escort, Tilt, Team Elimination, Bomb, Capture the Flag) on 32 maps, up to 12 players, with bots that fill the gaps.
-- The 37 weapons with their attachments and skins, nine factions with their characters, outfits, abilities and ultras.
-- The original menus for changing loadout and faction between lives, scoreboard, score notices, medals and end screens.
+- The 37 weapons with their attachments and skins, nine factions with their characters, outfits, abilities, ultras and passives.
+- The original menus for changing loadout and faction between lives, scoreboard, score notices, medals, the scene of the best player and end screens.
 - Windows in English, Spanish, French, German, Italian and Brazilian Portuguese.
 
 It is young software: so far everything has been tested on a single computer, not yet between two over a real network. Of the maps, only Midway, Daytona, Zoo, Times Square, Meltdown and Signal have been played; the other 26 are new and have only been checked without the game. [Reports](../../issues) are very welcome.

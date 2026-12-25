@@ -8,7 +8,9 @@ WEAPONS = tables.load("weapons")
 FIXED = os.environ.get("FR_DAMAGE")  # the same damage for all
 M4 = "6ACD23B05E72824C00032D52D965FED5"  # player_weapon_bc_assaultrifle_m4a1_item
 BOTS = {"6ACD23B05E72824C00032D52D965FED5": 30}  # weapon -> weight when bots pick one
+SMOKE = "5C421F5C5FCDF94F0002D8AE59999EB6"
 OFFICIAL_LOADOUTS = [dict(e, fittings=e["primary_attachments"], fittings2=e["secondary_attachments"], weapon=e["primary"]) for e in tables.load("loadouts")]
+GRENADES = list(dict.fromkeys([e["grenade"] for e in OFFICIAL_LOADOUTS] + [SMOKE]))  # those that can be chosen
 for e, p in zip(OFFICIAL_LOADOUTS, (15, 25, 12, 6, 5, 7)):
     BOTS[e["weapon"]] = p  # M4A1, MP5A2, M249, M870, M44, MK20
 PISTOLS = {e["secondary"] for e in OFFICIAL_LOADOUTS}

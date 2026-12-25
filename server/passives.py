@@ -18,6 +18,7 @@ import random
 import time
 
 from server import attachments
+from server.announcer import HEALED
 from server.proxy import varint
 from server.scoreboard import zz
 
@@ -142,6 +143,7 @@ class Passives:
                     if y.team == x.team and y.u not in helped and abs(p[1] - q[1]) <= UP_OR_DOWN / 2 and math.dist(p[::2], q[::2]) <= AROUND:
                         helped.add(y.u)  # only one heals at a time
                         if y.health < 100 and y.u not in self.fires:
+                            x is y or hasattr(x, "mind") or self.rv.helps(x, HEALED, min(HEALS, 100 - y.health))
                             y.healing(HEALS)
                             getattr(y, "ef", None) and y.ef.notice("near", 1.5)
 

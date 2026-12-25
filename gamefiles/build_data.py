@@ -182,7 +182,8 @@ class Builder:
                 for c in filter(None, teams.get(numbers[number], [])):
                     path = self.lib.value(c, "myDefaultOutfit")  # the unfinished prototype has none
                     outfit = self.lib.named(re.sub(r".*/|\.\w+$", "", path), "ArmorItem") if path else None
-                    team.append({"uid": c.uid, "id": self.models[c.uid], **self._titles(c), "outfit": outfit and outfit.uid})
+                    pose = str(self.lib.value(c, "myNoWeaponPose"))  # PoseA_CLN_F_M4_v01: the only place that says what body they have
+                    team.append({"uid": c.uid, "id": self.models[c.uid], **self._titles(c), "outfit": outfit and outfit.uid, "female": "_F_" in pose})
                 titles = {**self._titles(s, "myName"), "model": re.search(r"fac\d+", n)[0]}
                 table[str(number)] = {
                     "id": s.name,
@@ -204,6 +205,11 @@ class Builder:
     def emojis(self):
         """what each one says"""
         return {s.uid: self.lib.value(s, "myFeeling", "Approval") for s in self._kind("Emoji")}
+
+    def scenes(self):
+        """those of the best player of the match that there are for both bodies: name -> [the one of a man, that of a woman]"""
+        found = {s.name.lower(): s.uid for s in self._kind("Cutscene")}
+        return {n.removeprefix("bc_mvp_"): [u, found[n + "_f"]] for n, u in sorted(found.items()) if n.startswith("bc_mvp_") and n + "_f" in found}
 
     def scripts(self):
         table = {}
@@ -303,7 +309,7 @@ def build(tell=print):
     attachments, maps = b.attachments(), b.maps()
     tables = {
         "attachments": attachments, "weapons": b.weapons(attachments), "skins": b.skins(), "outfits": b.outfits(), "loadouts": b.loadouts(), "factions": b.factions(),
-        "medals": b.medals(), "emojis": b.emojis(), "scripts": b.scripts(), "environments": b.environments(), "ultra": b.ultra(), "texts": b.texts(),
+        "medals": b.medals(), "emojis": b.emojis(), "scenes": b.scenes(), "scripts": b.scripts(), "environments": b.environments(), "ultra": b.ultra(), "texts": b.texts(),
     }  # fmt: skip
     tell("maps")
     tables["maps"], tables["doors"] = level.build(archive, maps)

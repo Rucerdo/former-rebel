@@ -8,6 +8,7 @@ import struct
 import time
 
 from server import devices, passives, scripts, skills
+from server.announcer import BLOCKED, DEVICE, DRONE, HEALED, SHIELD, TURRET
 from server.bots import SELF
 from server.scoreboard import stop, varint
 from server.scripts import DUST, EXPLOSION, MARK, WEAPON
@@ -66,10 +67,12 @@ GRENADE = {
     "5C421F5C5FCDF5060002D8869C565466": "pem",
     "5C421F5C5FCDF5BA0002D89095A8DA37": "flash_grenade",
     "5C421F5C5FCDF9AD0002D8B470659181": "landmine_p",
+    "5C421F5C5FCDF94F0002D8AE59999EB6": "smoke",
 }
 MODEL = {v: k for k, v in GRENADE.items()}  # for the icon of the kill
-FUSE = {"frag": 3.5, "sticky_grenade": 2, "pem": 6, "flash_grenade": 1.5, "landmine_p": 60, "m79": 4}  # seconds until it explodes, from the throw
-ON_IMPACT = ("pem", "m79")  # these do not wait
+FUSE = {"frag": 3.5, "sticky_grenade": 2, "pem": 6, "flash_grenade": 1.5, "landmine_p": 60, "m79": 4, "smoke": 6}  # seconds until it explodes, from the throw
+ON_IMPACT = ("pem", "m79", "smoke")  # these do not wait
+CLOUD, TALL, LINGERS = 4.5, 3, 10  # of the smoke: radius, height and seconds
 BLAST = {  # least and most damage, and between which distances it goes from one to the other
     "frag": (35, 140, 0.75, 6),
     "sticky_grenade": (35, 140, 0.75, 6),
@@ -85,12 +88,26 @@ WIRES, MINES = 3, 2  # of the same player at a time
 STICKS = ("sticky_grenade", "landmine_p", "m79")
 IMPACT = {
     k: f"player_weapon_gadget_{v}_impact"
-    for k, v in dict(frag="frag", sticky_grenade="sticky", pem="emp", flash_grenade="flashbang", landmine_p="proximity_mine").items()
+    for k, v in dict(frag="frag", sticky_grenade="sticky", pem="emp", flash_grenade="flashbang", landmine_p="proximity_mine", smoke="smoke").items()
 }  # original script that leaves it on the ground and makes it explode
 M79 = "D67852696024474E0002D00AF381C1B0"  # object carried by the op385 (the game reuses "missilerain")
 SPEED = 19
 GRAVITY = 14
 FALLS = 15  # metres under the last ground where something thrown is given up for lost
+
+
+FLIES = ("drone", "incendiary", "landmine")  # those that the points call drones
+
+
+def in_smoke(p, q, tall=0.0):
+    """whoever is at q, and is that tall, is inside the smoke that came out at p"""
+    return math.hypot(q[0] - p[0], q[2] - p[2]) <= CLOUD and p[1] - tall <= q[1] <= p[1] + TALL
+
+
+def through_smoke(a, b, p):
+    """line a-b goes through that smoke: looked at every quarter of a metre"""
+    n = max(1, math.ceil(math.dist(a, b) * 4))
+    return any(in_smoke(p, [a[k] + (b[k] - a[k]) * i / n for k in range(3)]) for i in range(n + 1))
 
 
 def crosses(a, b, p, width, yaw):
@@ -209,7 +226,8 @@ class Effects:
 
     def cover(self, a, b):
         """something blocks sight (and shots) from a to b"""
-        return any(c.what == "barrier" and crosses(a, b, c.pos, 5, c.yaw) for c in self.C)
+        eyes = lambda p: (p[0], p[1] + 1.5, p[2])
+        return any(c.what == "barrier" and crosses(a, b, c.pos, 5, c.yaw) or c.what == "cloud" and through_smoke(eyes(a), eyes(b), c.pos) for c in self.C)
 
     def hidden(self, bot):
         """camouflage: beyond 6 m they do not see you"""
@@ -229,11 +247,18 @@ class Effects:
             g = (math.atan2(a[0] - p[0], a[2] - p[2]) - self.me.yaw() + math.pi) % (2 * math.pi) - math.pi
             if abs(g) < math.radians(65):
                 self.dressed[1] -= n
+                self.helps(BLOCKED, n)
                 return 0
         if self.dome > 0:  # inside the bubble
             self.dome -= n
+            self.helps(BLOCKED, n)
             return 0
         return n
+
+    def helps(self, what, amount):
+        """this player has given health or stopped damage"""
+        if self.rv and self.rv.room and amount > 0 and self.me in self.rv.H:
+            self.rv.helps(self.me, what, amount)
 
     # --- use
     def after(self, seconds, f):
@@ -943,6 +968,8 @@ class Effects:
                 self.ended(c.obj)
                 c.obj = None  # it still had fuse left
             self.blow_up(p, c.what, c.obj)
+        elif c.what == "smoke":  # the script of the game draws the cloud, and clears it
+            self.C.append(Thing("cloud", None, p, 0, LINGERS, self.watch(), by=None))
         elif c.what == "pem":
             c.obj or self.paint(DUST, p)
             self.jam(p, 10, 7.5, damage=600)
@@ -1102,10 +1129,12 @@ class Effects:
         for h in (self.rv.H if self.rv and self.rv.room else [self.me]):
             q = h.pos()
             if q and getattr(h, "team", 0) == e and h.lives() and math.dist(p, q) < r:
+                h is self.me or self.helps(HEALED, min(n, 100 - getattr(h, "health", 100)) if not by else 0)
                 h.healing(n)
                 name and hasattr(h, "ef") and h.ef.notice(name, 0.8)
         for b in (self.rv.L if self.rv else []):
             if b.team == e and b.alive() and b.health < 100 and math.dist(b.pos, p) < r:
+                self.helps(HEALED, min(n, 100 - b.health) if not by else 0)
                 b.healing(n)
 
     def move_it(self, c, q):
@@ -1176,8 +1205,8 @@ class Effects:
         c.clock = max(c.__dict__.get("clock", 1) + 1, round((self.watch() - c.t) * 1000) + 2)
         self.send(17, devices.left(c.i, health, c.clock), f"op17 device {c.i} has {health} left")
 
-    def touches(self, u, d, uid):
-        """you hit a device of a rival. 2 = and you break it"""
+    def touches(self, u, d, uid, by=None):
+        """you hit a device of a rival. 2 = and you break it. by = (weapon, where it hits)"""
         e, c = next(((e, c) for e in self.active for c in e.C if u == (uid.get(c.i) if c.i is not None else self.called(c))), (None, None))
         if not c:
             return False
@@ -1187,12 +1216,16 @@ class Effects:
         if c.what == "aegis":
             e.dome = c.health
         if c.i is None:
-            self.paint.hurt(c.k or c.obj[2], max(0, c.health))
+            o = c.k or c.obj[2]
+            by and self.paint.hit(o, d, by)
+            self.paint.hurt(o, max(0, c.health))
         elif c.health > 0:
             self.left(c, max(1, round(c.health)))
         if c.health > 0:
             return 1
         c.ended, broken, c.broken = 0, getattr(c, "broken", False), True
+        if not broken and self.rv and self.rv.room and self.me in self.rv.H:
+            self.rv.did(self.u, TURRET if c.what == "turret" else DRONE if c.what in FLIES else SHIELD if c.what in ("aegis", "barrier") else DEVICE)
         return 1 if broken else 2
 
     def turn(self):
@@ -1248,6 +1281,10 @@ class Effects:
                     self.explode(c)
             if c.what in devices.GUN:
                 linked and not outside and self.shoots(c, t, dt)
+            elif c.what == "cloud":
+                for h in self.rv.H if self.rv and not outside else []:
+                    q = h.lives() and h.pos()
+                    q and in_smoke(c.pos, q, 1.8) and getattr(h, "ef", None) and h.ef.notice("smoke", 0.5)
             elif c.what == "incendiary":  # it leaves fire behind and blows up at the end
                 under = [c.pos[0], c.pos[1] - 2, c.pos[2]]
                 if t >= c.fire and linked and not outside:

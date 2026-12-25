@@ -1,6 +1,6 @@
 """Team match (times and limit of Domination from the game): scores, clock, winner and end screens.
 op272 = state, duration, time left, 0, paused; op33 = points of the 12 teams; op277 = limit; op282 = visible clock;
-op278 = list of winning teams (empty = draw); op271 = rounds; op486 = overtime. States: 10 preparation (doors close), 11 in game, 13 end of a round, 15 VICTORY/DEFEAT/DRAW, 17 WINNERS/DEFEATED.
+op278 = list of winning teams (empty = draw); op271 = rounds; op486 = overtime. States: 10 preparation (doors close), 11 in game, 13 end of a round, 15 VICTORY/DEFEAT/DRAW, 16 the best player (mvp.py), 17 WINNERS/DEFEATED.
 """
 
 import os
@@ -20,7 +20,8 @@ def zz(v):
     return varint(v << 1)
 
 
-PREPARES, IN_GAME, ROUND_ENDED, ENDED, RESULTS = 10, 11, 13, 15, 17
+PREPARES, IN_GAME, ROUND_ENDED, ENDED, PRESENTS, RESULTS = 10, 11, 13, 15, 16, 17
+SCENE = 9  # seconds of the scene of the best player
 BETWEEN = 8  # seconds from one round to the preparation of the next
 LEAST = 5  # seconds of preparation of the second round, even without warm-up
 LATE, LATEST = 3, 180  # overtime: seconds since somebody was at it for it to start, and the longest it lasts
@@ -104,15 +105,24 @@ def combine(parts):
     return bytes(o)
 
 
-def op285(wins, mvp, mine, teams):
+NAMED = "4F408CC9262A9E45928415589F6E2459"  # what the game puts in a text that is not one of its own
+STATISTICS = {5: "deaths", 11: "kills", 25: "zones", 26: "points", 28: "assists"}  # place of each one among the 59 of the summary
+
+
+def op285(wins, mvp, mine, teams, named=0):
     """Summary of the match (mode+0x558): winning team, team of the best player, mine (12 = none) and the players of each team, the best first.
-    teams = [[op26 index of the player, ...], ...], six at most. Only account and team are filled for each player; the rest are statistics."""
+    teams = [[sheet of the player (scoreboard.py), ...], ...], six at most. named = index of NAMED, for the texts that are written as they are"""
     P = [bytes(9) + b"\1" + bytes(23) + zz(wins) + zz(mvp) + zz(mine)]
     for e in range(12):
         L = teams[e][:6] if e < len(teams) else []
         P.append(varint(len(L)))
-        for i in L:
-            P += [varint(i) + varint(e) + bytes(295), BIT]
+        for j in L:
+            n = j["title"].encode()[:40]
+            stats = [0.0] * 59
+            for k, what in STATISTICS.items():
+                stats[k] = float(j[what])
+            text = varint(named) + varint(len(n)) + n + varint(0xFFFFFFFF)
+            P += [varint(j["i"]) + j["ident"] + text + bytes(20) + struct.pack("<59f", *stats) + zz(1) + bytes(34), BIT]
         P.append(bytes(2))
     return combine(P + [BIT] * 3 + [bytes(13), BIT, bytes(20), BIT, bytes(6), BIT, bytes(1)] + [BIT] * 3 + [bytes(46), BIT])
 
@@ -136,8 +146,10 @@ class Match:
         self.beat = None  # seconds the first attack took to get everything: the second has to be quicker
         self.late = None  # overtime: [seconds left, last time looked at, when it ends at the latest, whether it is stopped]
         self.mode = None  # the zones or whatever the mode has: they say whether there is overtime
+        self.show = None  # mvp.py: the scene of the best player
         self.goes_on = None  # goes_on() -> True if it has already started something else (map rotation)
-        self.order = None  # order() -> [[players of team 0, the best first], [team 1]] for the final summary
+        self.names = None  # names() -> index of NAMED in the table
+        self.order = None  # order() -> [[sheets of team 0, the best first], [team 1]] for the final summary
 
     def place(self, stage, lasts):
         self.stage = stage
@@ -172,14 +184,15 @@ class Match:
     def repeats(self):
         """the whole state, for whoever arrives halfway through the match"""
         q = max(0, self.until - self.watch()) if self.held is None else self.held
+        stage = RESULTS if self.stage == PRESENTS else self.stage  # they do not have the scene
         self.tell_rounds(self.lasts if self.stage in (PREPARES, IN_GAME) else None)
         self.send(278, op278([]), None)
         self.send(277, zz(self.limit), None)
         self.send(33, op33(self.points), None)
         self.send(282, b"\1", None)
         self.send(273, op273(q), None)
-        self.send(272, op272(self.stage, q, pause=True), None)
-        self.send(272, op272(self.stage, q, pause=self.held is not None), f"op272 repeats the state {self.stage}, left {q:.0f} s")
+        self.send(272, op272(stage, q, pause=True), None)
+        self.send(272, op272(stage, q, pause=self.held is not None), f"op272 repeats the state {stage}, left {q:.0f} s")
 
     def point(self, team, n=1):
         if self.stage != IN_GAME:
@@ -310,7 +323,12 @@ class Match:
 
             w = g[0] if g else 12
             e = lambda q: q.team if q else self.mine
-            stop(self.send, 285, lambda q: op285(w, g[0] if g else e(q), e(q), self.order(q)), f"op285 summary: winner {w}, players {self.order(None)}")
+            best = [j for j in sum(self.order(None), []) if not g or j["team"] == w]
+            best = max(best, key=lambda j: j["points"], default=None)  # of those who win; if nobody does, of everybody
+            named = self.names() if self.names else 0
+            row = lambda q: op285(w, best["team"] if best else e(q), e(q), self.order(q), named)
+            stop(self.send, 285, row, f"op285 summary: winner {w}, the best {best and best['title']}")
+            self.show and best and self.show.choose(best["u"])
         self.send(278, op278(g), f"op278 winner {g}")
         self.place(ENDED, 7)
 
@@ -340,7 +358,11 @@ class Match:
             self.goes_late() or self.finish()
         elif self.stage == ROUND_ENDED:
             self.next_round()
-        elif self.stage == ENDED:
+        elif self.stage == ENDED and self.show and self.show.i is not None:
+            self.place(PRESENTS, SCENE)
+            self.show.starts()
+        elif self.stage in (ENDED, PRESENTS):
+            self.show and self.show.ends()
             self.place(RESULTS, 20)
         elif not self.goes_on or not self.goes_on():
             self.begins()  # another match
