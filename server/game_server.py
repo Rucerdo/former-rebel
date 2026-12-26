@@ -18,6 +18,7 @@ from server.zstd_stream import Decoder, Encoder
 CONNECTION_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
 
 from server import (
+    admin,
     attachments,
     bridge,
     cosmetics,
@@ -229,6 +230,7 @@ def ultra_script():
 BLOW, HIDDEN_BLADE, REACH = 70, 140, 2.25  # damage of the melee attack, of the slow one of the Assassins, and metres it reaches
 TORSO = "0000000312743AFF84B8EF74504F4CAB"
 EMOJIS = "77CAF215622A9CE80002F95881685FAF"  # the emojis that everybody has, for the buttons of the death screen
+NEXT = object()  # what F offers when the match is over
 DEEP = 6  # metres under the lowest floor around at which somebody has fallen off the map
 HEAD = "84B8EF74504F4CAB00000002FC88BF3E"  # area of the body that comes with the impact (torso = ...0312743AFF)
 RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
@@ -1089,13 +1091,13 @@ def _session(conn, log, pu, h, S):
         nonlocal phase, uses
         if waiting and time.time() >= waiting[0][0] and not room.reserved():
             waiting.pop(0)[1]()
+        n = NEXT if pvp.can_skip() else weapons.title(ef.near[2]) if alive and ef.near and not S.zones.claws(h.u, h.team) else None
+        if n != banner[0]:  # time left until F works
+            banner[0] = n
+            pu.send_to(next_match=1) if n == NEXT else pu.send_to(near=n or "")
         if alive:
             if not room.reserved():
                 ef.turn()
-            n = weapons.title(ef.near[2]) if ef.near and not S.zones.claws(h.u, h.team) else None
-            if n != banner[0]:  # time left until F works
-                banner[0] = n
-                pu.send_to(near=n or "")
             if player_weapon[1] and time.time() > player_weapon[1]:
                 player_weapon[1] = 0
                 send(437, player_weapon[2], "op437 ammo of the weapon picked up")
@@ -1174,8 +1176,8 @@ def _session(conn, log, pu, h, S):
         elif a[0] == "begin":
             tp = spot = spawn_point()
             store.places(spot)
-        elif a[0] == "pick_up":
-            pick_up()
+        elif a[0] == "pick_up":  # they have pressed F
+            pvp.skip() or pick_up()
         elif a[0] == "equip":  # all the equipment of choice.json, now
             if alive:
                 menus.fresh.clear()
@@ -1191,6 +1193,8 @@ def _session(conn, log, pu, h, S):
         elif a[0] == "grenade":
             grenade = [int(a[1]), 0]
             send(17, ammo_of(grenade[0], 1), "op17 grenade ready")  # just delivered
+        elif a[0] == "random":  # random 1: another map in each match; 0: the same one
+            admin.SURPRISES = a[1:] == ["1"]
         elif a[0] == "mode":  # mode MODE MAP
             if len(a) != 3 or not modes.fits(a[1], a[2]):
                 log(f"[GAME] unknown mode: {l}")

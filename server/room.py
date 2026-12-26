@@ -354,6 +354,7 @@ class Room:
         self.pvp.board = self.scoreboard if self.zones.RULES else None
         self.pvp.order = self.scoreboard.order
         self.pvp.goes_on = self.rotate
+        self.pvp.alone = lambda: len(self.H) == 1
         self.rv = Bots(
             self.send,
             self.uid_table,

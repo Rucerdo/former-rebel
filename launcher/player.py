@@ -376,6 +376,8 @@ class Api:
             elif k in ("name", "server", "master", "avatar"):
                 s[k] = plain(v, 20 if k == "name" else 200) or session.DEFAULTS[k]
         session.save(s)
+        if "random_map" in d:
+            self.session.tells_random(s["random_map"])
         if "updates" in d:
             self.newer = None
             self._look_for_update()

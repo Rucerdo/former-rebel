@@ -123,6 +123,10 @@ class Helper:
             launch("prepare", layer, log="prepare.log", mode="w")
         elif layer:
             launch("map_layer", layer)  # map change
+        if "next_match" in d:
+            from launcher.i18n import t
+
+            d["near"] = t("sign.next_match")
         if "near" in d:
             with open(NEAR, "w", encoding="utf-8") as f:
                 f.write(str(d["near"])[:40])

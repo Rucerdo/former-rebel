@@ -152,12 +152,12 @@ class Session:
         return dict(phase=phase, text=self.text, percent=self.percent, error=self.error, heavy=self.heavy, mode=self.mode, map=self.map)
 
     def _environment(self, s, address):
-        env = {k: v for k, v in os.environ.items() if k not in ("FR_MODE", "FR_MAP", "FR_MINUTES", "FR_ENDLESS", "FR_HARM")}
+        env = {k: v for k, v in os.environ.items() if k not in ("FR_MODE", "FR_MAP", "FR_MINUTES", "FR_ENDLESS", "FR_HARM", "FR_RANDOM_MAP")}
         env |= dict(FR_NAME=s["name"], FR_SERVER=address, FR_TICKET=secrets.token_hex(7), FR_SERVER_PASSWORD=self.password)
         env |= dict(FR_PREPARES=str(s["warmup"]), FR_RIVALS=str(s["rivals"]), FR_ALLIES=str(s["allies"]))
         env |= dict(FR_RIVAL=str(s["level"]), FR_RIVAL_FACTION=str(s["rival_faction"]))
         if not far(s["server"]):
-            env |= dict(FR_ENDLESS=str(int(s["endless"])), FR_HARM=str(s["harm"] / 100))
+            env |= dict(FR_ENDLESS=str(int(s["endless"])), FR_HARM=str(s["harm"] / 100), FR_RANDOM_MAP=str(int(s["random_map"])))
         if s["minutes"]:
             env["FR_MINUTES"] = str(s["minutes"])
         return env
@@ -255,6 +255,13 @@ class Session:
         elif self.inside and " CUT_OFF " in helper and not self.lost:
             self.lost = True
             self.say(t("play.lost"), 0, True)
+
+    def tells_random(self, on):
+        """the match under way on this computer: whether the next ones are on other maps"""
+        from companion.prepare import ask
+
+        if self.inside and not far(settings()["server"]):
+            ask(f"random {int(on)}", patience=2)
 
     def change_map(self, mode, arena):
         """during a match on this computer"""

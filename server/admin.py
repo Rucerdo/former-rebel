@@ -4,6 +4,7 @@ Bans (by IP address) and the map rotation are kept here too."""
 
 import json
 import os
+import random
 import secrets
 import socket
 import threading
@@ -42,6 +43,8 @@ def rotation(L):
 
 
 ROTATION = []
+SURPRISES = os.environ.get("FR_RANDOM_MAP") == "1"  # another map in each match, for whoever has asked their launcher for it
+played = []  # those that have already come up
 PULSES = None  # if it is announced on a master server
 
 
@@ -68,10 +71,21 @@ def announce(a, log):
 def next_match(mode, arena):
     """what comes after that match, or None if it repeats"""
     if not ROTATION:
-        return None
+        return another_map(mode, arena) if SURPRISES else None
     x = [mode, arena]
     n = ROTATION[(ROTATION.index(x) + 1) % len(ROTATION)] if x in ROTATION else ROTATION[0]
     return None if n == x else tuple(n)
+
+
+def another_map(mode, arena):
+    """one that has not come up yet, among those that the game can go to without joining again. None if there is no other"""
+    from server import modes
+
+    L = [a for a in modes.MAPS if modes.fits(mode, a) and modes.same_world(a, arena) and a != arena]
+    played.append(arena)
+    if not set(L) - set(played):
+        played[:] = [arena]
+    return (mode, random.choice([a for a in L if a not in played])) if L else None
 
 
 class Error(Exception):

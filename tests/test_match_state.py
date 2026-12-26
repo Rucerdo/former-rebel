@@ -39,6 +39,21 @@ for n, g, k, wins in (
 # final summary: op285 exact (not a byte missing or left over) and with the teams in their place
 import struct
 
+# on one's own the results are shorter, and nobody has to wait for them; with others there, they do
+for alone in True, False:
+    t = [0.0]
+    p = Match(lambda *a: None, watch=lambda: t[0], minutes=1, limit=5, warmup=0)
+    p.alone = lambda: alone
+    p.begins()
+    assert not p.skip()
+    p.ends()
+    assert p.stage == ENDED and not p.skip()
+    t[0] += 7.1
+    p.turn()
+    assert p.stage == RESULTS and p.until == t[0] + (8 if alone else 20)
+    assert p.skip() == alone and p.stage == (IN_GAME if alone else RESULTS)
+print("nobody waits alone")
+
 from gamefiles.emulator import Emulator
 from server.match_state import op285
 from server.scoreboard import MINE, account

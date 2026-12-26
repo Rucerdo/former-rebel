@@ -22,6 +22,7 @@ def zz(v):
 
 PREPARES, IN_GAME, ROUND_ENDED, ENDED, PRESENTS, RESULTS = 10, 11, 13, 15, 16, 17
 SCENE = 9  # seconds of the scene of the best player
+RESULTS_LAST = 20, 8  # seconds of the results: as in the game, and for somebody who plays on their own
 BETWEEN = 8  # seconds from one round to the preparation of the next
 LEAST = 5  # seconds of preparation of the second round, even without warm-up
 LATE, LATEST = 3, 180  # overtime: seconds since somebody was at it for it to start, and the longest it lasts
@@ -148,6 +149,7 @@ class Match:
         self.mode = None  # the zones or whatever the mode has: they say whether there is overtime
         self.show = None  # mvp.py: the scene of the best player
         self.goes_on = None  # goes_on() -> True if it has already started something else (map rotation)
+        self.alone = lambda: False  # a single player: nobody else is reading the results
         self.names = None  # names() -> index of NAMED in the table
         self.board = None  # in the modes with RULES, the scoreboard: it knows how each player sees the teams
         self.counted = None  # where everybody plays on their own, which number of the scoreboard counts
@@ -392,6 +394,22 @@ class Match:
             self.show.starts()
         elif self.stage in (ENDED, PRESENTS):
             self.show and self.show.ends()
-            self.place(RESULTS, 20)
-        elif not self.goes_on or not self.goes_on():
-            self.begins()  # another match
+            self.place(RESULTS, RESULTS_LAST[self.alone()])
+        else:
+            self.another()
+
+    def another(self):
+        """the next match: of the rotation, or this one again"""
+        if not self.goes_on or not self.goes_on():
+            self.begins()
+
+    def can_skip(self):
+        return self.stage in (PRESENTS, RESULTS) and self.alone()
+
+    def skip(self):
+        """whoever plays on their own does not have to wait for the next match"""
+        if not self.can_skip():
+            return False
+        self.show and self.show.ends()
+        self.another()
+        return True
