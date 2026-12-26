@@ -23,7 +23,7 @@ def apart(a, b):
 def towards(a, b, most):
     """angle a after turning towards b no more than that"""
     d = apart(b, a)
-    return b if abs(d) <= most else a + math.copysign(most, d)
+    return apart(b if abs(d) <= most else a + math.copysign(most, d), 0)
 
 
 class Moves:

@@ -2,6 +2,7 @@
 
 import math
 import random
+import struct
 
 from server import bot_moves as M
 from server import bots as BT
@@ -46,7 +47,16 @@ assert [k for _, g, _ in L for k in g] == [M.SLIDE, M.SLIDE_ENDS, M.JUMP, M.IN_A
 assert 6 <= sum(s == M.SLIDES for s, _, _ in L) <= 9 and m.state == M.SPRINTS
 m.slide(3)
 assert m.slides is None  # not again so soon
-assert abs(M.towards(3.0, -3.0, 0.1) - 3.1) < 1e-9 and M.towards(0, 0.05, 0.1) == 0.05
+assert abs(M.towards(3.0, -3.0, 0.1) - 3.1) < 1e-9 and abs(M.towards(0, 0.05, 0.1) - 0.05) < 1e-9
+# the game cuts the match if something appears with an angle beyond half a turn
+g = 3.0
+for _ in range(20):
+    g = M.towards(g, -2.0, 0.1)
+    assert -math.pi <= g <= math.pi
+yaw = lambda m: struct.unpack("<4f", m[:16])[3]
+for g, right in ((3.1, 3.1), (3.3, 3.3 - 2 * math.pi), (-4, 2 * math.pi - 4), (0, 0)):
+    assert abs(yaw(BT.op27((1, 2, 3), g, 1, 2, 3, 100)) - right) < 1e-5
+    assert abs(yaw(BT.op32((1, 2, 3), g, 1, 2, 100, 0, 1, 3, 4, 5)) - right) < 1e-5
 
 random.seed(4)
 

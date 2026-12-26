@@ -93,9 +93,10 @@ def op26(uids):
 
 
 def op27(pos, yaw, agent, sheet, agent_no, health, owner=0, run=0):
-    """Creates a non-player agent (indices of the table; agent_no = number of agent, > 0). run = the script that asked for it"""
+    """Creates a non-player agent (indices of the table; agent_no = number of agent, > 0). run = the script that asked for it.
+    The game cuts the match (DELTA-08) if the angle goes beyond half a turn"""
     return (
-        struct.pack("<4f", *pos, yaw)
+        struct.pack("<4f", *pos, apart(yaw, 0))
         + b"\0" * 6
         + b"\2"
         + b"\0" * 36
@@ -121,7 +122,7 @@ def op32(pos, yaw, i_agent, agent_no, health, team, faction, i_ability, i_charac
         (varint(i_agent) if n else b"\0") + varint(len(n)) + n + b"\0"
     )  # +0x30 and +0x148, with identifier (+0x20, +0x138): without it 0x627bb0 does not copy the text. The one shown on the scoreboard and death screen (agent+0x460)
     return (
-        struct.pack("<4f", *pos, yaw)
+        struct.pack("<4f", *pos, apart(yaw, 0))
         + n * 2
         + b"\2"
         + b"\0" * 36
