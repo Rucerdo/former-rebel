@@ -2,8 +2,8 @@
 afterwards it is said by its place in the list of that shot. That is why it has to be read whole.
 Shot (action 12) = shooter, instance and model of the weapon, two bytes, 10, shot of the magazine, bullets left, number of traces, and the traces one after another.
 Trace = its number (not in the first one), what it is (bits), origin (only in the first), end, new identifiers, bullet, and what depends on those bits:
-1 = hits something: three numbers (four with 64), what is hit, two more, the material and, with 512, the area of the body; 2 = the volume of an agent: which one.
-"""
+without 4096, an identifier and two numbers; 64 = a number; 1 = hits something: three numbers, what is hit, two more, the material and, with 512, the area of the body;
+2 = volumes of agents that it crosses: how many, and which. Without 2048 each identifier goes whole there, instead of its place in the list."""
 
 import collections
 import math
@@ -12,12 +12,13 @@ import struct
 from server.proxy import rd_varint, varint
 
 ACTION = 12
-HITS, VOLUME, NUMBER, AREA, FOLLOWS = 1, 2, 64, 512, 1024
+UNREAD = collections.deque(maxlen=3)  # shots that could not be read, for the log
+HITS, VOLUME, NUMBER, AREA, FOLLOWS, PLACES, SAME = 1, 2, 64, 512, 1024, 2048, 4096
 SELF = varint(1) + varint(0x5844454649414E54)  # the character of the player in their own game
 
 
-# hit = what is hit, or None; volume = agent whose volume it crosses, or None
-Trace = collections.namedtuple("Trace", "end bullet hit material area volume")
+# hit = what is hit, or None; volumes = agents whose volume it crosses
+Trace = collections.namedtuple("Trace", "end bullet hit material area volumes")
 
 
 class Shot:
@@ -54,13 +55,12 @@ def _read(m, k):
     _, p = _uid(m, p)
     weapon, p = _uid(m, p)
     if m[p + 2] != 10:
-        raise ValueError
-    n, p = rd_varint(m, p + 5)
+        return None, p  # something else about the weapon, such as reloading
     U, traces, origin = [], [], None
-    if not 0 < n < 200:
-        raise ValueError
 
     def known(p):
+        if not what & PLACES:
+            return _uid(m, p)
         v, p = rd_varint(m, p)
         return (U[v >> 1] if v >> 1 < len(U) else None), p
 
@@ -69,6 +69,9 @@ def _read(m, k):
             _, p = rd_varint(m, p)
         return p
 
+    n, p = rd_varint(m, skip(p + 3, 2))  # a light machine gun has more bullets than what fits in a byte
+    if not 0 < n < 200:
+        raise ValueError
     for j in range(n):
         p = skip(p, j > 0)
         what, p = rd_varint(m, p)
@@ -84,17 +87,26 @@ def _read(m, k):
             u, p = _uid(m, p)
             U.append(u)
         bullet, p = m[p], p + 1
-        hit = material = area = volume = None
+        hit = material = area = None
+        volumes = []
+        if not what & SAME:
+            p = skip(p, 4)
+        if what & NUMBER:
+            p = skip(p, 1)
         if what & HITS:
-            p = skip(p, 4 if what & NUMBER else 3)
-            hit, p = known(p)
+            hit, p = known(skip(p, 3))
             material, p = known(skip(p, 2))
             if what & AREA:
                 area, p = known(p)
         p = skip(p + 1, 1)
         if what & VOLUME:
-            volume, p = known(skip(p, 1))
-        traces.append(Trace(end, bullet, hit, material, area, volume))
+            many, p = rd_varint(m, p)
+            if many > 32:
+                raise ValueError
+            for _ in range(many):
+                u, p = known(p)
+                volumes.append(u)
+        traces.append(Trace(end, bullet, hit, material, area, volumes))
     return Shot(weapon, origin, traces, bytes(m[k:p])), p
 
 
@@ -109,8 +121,8 @@ def read(m):
         if any(m[i] == ACTION for i in range(max(0, k - 4), k - 1)):
             try:
                 s, p = _read(m, k)
-                L.append(s)
+                s and L.append(s)
             except (IndexError, ValueError, TypeError, struct.error):
-                pass
+                UNREAD.append(bytes(m[k:]))
         k = m.find(SELF, p)
     return L
