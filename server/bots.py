@@ -7,7 +7,6 @@ They move on the original meshes of the game (navigation.py): they respect walls
 How the body moves is in bot_moves.py; how it shoots, in bot_aim.py; what it is like, in bot_mind.py.
 """
 
-import itertools
 import math
 import os
 import queue
@@ -22,7 +21,7 @@ from server.bot_aim import CHEST, TURNS, Aim
 from server.bot_moves import Moves, apart, towards
 from server.capture import NOBODY, inside
 from server.passives import Passives, silenced
-from server.scoreboard import DEAD, bot_account
+from server.scoreboard import DEAD, bot_account, stop
 
 FAC = tables.load("factions")
 ANNOUNCER = "D45163A662BA18210002E450E3658540"
@@ -285,6 +284,7 @@ class Human:
         self.faction = None
         self.clock = lambda others=False: 1  # one that their game, or those of the others, has not seen yet
         self.health = 100
+        self.rearms = lambda: None  # their session gives them the weapon of the mode
 
     @property
     def streak(self):
@@ -307,6 +307,8 @@ class Bot:
         self.health = 0
         self.dead = 0
         self.stunned = 0
+        self.claws = False  # it does not shoot: it goes for the closest one and touches them
+        self.given = None  # the weapon the mode has given it
         self.n = -1
         self.heading = self.pitch = 0.0
         self.moves = Moves()
@@ -316,9 +318,10 @@ class Bot:
         self.shown = None  # where the last one left it: place, heading and pitch
         self.clean()
 
-    def arm_yourself(self):
-        """a random weapon"""
-        self.weapon = WEAPON or random.choices(list(weapons.BOTS), weapons.BOTS.values())[0]
+    def arm_yourself(self, given=None):
+        """the weapon given by the mode, or a random one"""
+        self.given = given
+        self.weapon = given or WEAPON or random.choices(list(weapons.BOTS), weapons.BOTS.values())[0]
         f = weapons.sheet(self.weapon)
         self.attachments = attachments.official(self.weapon)
         self.aim = Aim(LEVEL, self.weapon, self.attachments)
@@ -340,6 +343,8 @@ class Bot:
         self.drift = 0.0  # degrees per second at which the target crosses
         self.moves = Moves()
         self.mind.clean()
+
+    fitted = staticmethod(attachments.official)
 
     walks = property(lambda self: self.moves.way is not None)
 
@@ -385,26 +390,30 @@ class Bot:
         g.fresh(i)
         self.red = []
         place = lambda op, b, t: (self.red.append((op, b)), g.send(op, b, t))  # net = for whoever arrives later (room.py)
-        place(
-            32,
+        number = random.randrange(1000, 30000)
+        body = lambda q=None: (
             op32(
                 pos,
                 yaw,
                 i,
-                random.randrange(1000, 30000),
+                number,
                 100,
-                g.scoreboard.side(self.team) if g.scoreboard else self.team,
+                g.scoreboard.side(self.team, q) if g.scoreboard else self.team,
                 self.who,
                 i + 1,
                 i + 2,
                 i + 3,
                 self.account,
                 self.title,
-            ),
-            f"op32 {what} at {[round(v, 1) for v in pos]}",
+            )
         )
+        self.red.append((32, body))
+        stop(g.send, 32, body, f"op32 {what} at {[round(v, 1) for v in pos]}")
         self.placed = True
         self.health = 100
+        given = g.zones.arms(self.u, self.team) if g.zones.RULES else None
+        if given != self.given:
+            self.arm_yourself(given)
         self.touched = {}
         self.stunned = 0
         # without seeing, shooting or walking until that time (abilities); slowed: walks with difficulty
@@ -420,16 +429,21 @@ class Bot:
         j = g.uid_table()
         g.send(26, op26([CLOTHES or CLOTHING[self.who][self.clothes], new_uid()]), f"op26 clothes of {what}")
         place(153, op153(self.i, j + 1, j, 2), f"op153 clothes of {what}")
-        j = g.uid_table()
-        self.i_arma = (j + 1, j)
-        a, b = mounted_weapon(self.i, j, self.weapon, self.attachments, new_uid)
-        g.send(26, a, f"op26 weapon of {what}")
-        place(153, b, f"op153 weapon of {what}")
+        self.carries()
         self.i_mat = g.uid_table()
         g.send(26, op26([MATERIAL]), "op26 material of the impact")
         self.k = 0
         if g.scoreboard:
             g.scoreboard.join_up(self.u, self.i, self.title, self.team, self.account)
+
+    def carries(self):
+        """its weapon, into the hand"""
+        j = self.g.uid_table()
+        self.i_arma = (j + 1, j)
+        a, b = mounted_weapon(self.i, j, self.weapon, self.attachments, lambda: "5844454649414E54%016X" % random.randrange(1 << 40, 1 << 48))
+        self.g.send(26, a, "op26 weapon of a bot")
+        self.red = [*self.red[:2], (153, b)]
+        self.g.send(153, b, f"op153 {self.title} carries {weapons.title(self.weapon)}")
 
     def take_off(self):
         if self.placed:
@@ -443,6 +457,8 @@ class Bot:
             return False
         if who is not None:
             self.touched[who] = time.time()
+        if self.g.zones.RULES:
+            d = self.g.zones.hurts(self.u, self.team, d)
         self.health = max(0, self.health - d)
         self.hurt = time.time()
         self.g.send(17, agent_health(self.i, self.health), f"op17 bot {self.i} health {self.health}")
@@ -458,8 +474,9 @@ class Bot:
         self.order()
         if self.g.scoreboard:
             self.g.scoreboard.stage(self.u, DEAD)
-        if self.g.drop:
-            self.g.drop(self.weapon, self.pos, self.attachments)
+        left = self.g.zones.leaves(self) if self.g.zones.RULES else (self.weapon, self.attachments)
+        if self.g.drop and left:
+            self.g.drop(left[0], self.pos, left[1])
         return True
 
     def healing(self, n):
@@ -639,18 +656,20 @@ class Bot:
         ahead = math.dist(self.pos, q) if q else 0
         length = ahead + (math.dist(q, self.route[-1]) if q else 0)
         way = math.atan2(q[0] - self.pos[0], q[2] - self.pos[2]) if q else self.heading
-        if facing is None and self.alert and not self.air:
+        if self.claws:
+            facing = None  # only its prey matters
+        elif facing is None and self.alert and not self.air:
             if t < self.alert[1]:
                 facing = math.atan2(self.alert[0][0] - self.pos[0], self.alert[0][2] - self.pos[2])
             else:
                 self.alert = None
-        if facing is None and q and not self.air:
+        if facing is None and q and not self.air and not self.claws:
             aside = self.mind.aside(t)
             facing = None if aside is None else way + aside
         off = abs(apart(way, self.heading))
         if facing is not None:
             wanted = bot_moves.RUN if off < math.radians(40) else bot_moves.SIDEWAYS
-        elif self.air or length > 4 and off < math.radians(45):
+        elif self.air or (length > 4 or self.claws) and off < math.radians(45):
             wanted = bot_moves.SPRINT
         else:
             wanted = bot_moves.RUN
@@ -717,7 +736,7 @@ class Bot:
             if self.ducks:
                 self.moves.crouch()
         self.pitch = math.atan2(me[1] - self.pos[1] - 0.4, max(d, 0.5))
-        if self.g.grenade and t > self.bomb and t - self.seen > 0.8 and 8 < d < 20:
+        if self.g.bombs and t > self.bomb and t - self.seen > 0.8 and 8 < d < 20:
             self.bomb = t + random.uniform(25, 50)
             self.g.grenade(self, me)
             self.aim.ready = t + 0.6  # with_ = weapon of the kill if it is not their own
@@ -757,7 +776,7 @@ class Bot:
         self.still()
         if refuge or self.mind.bold < 0.5 and LEVEL > 1:
             self.moves.crouch()
-        if not refuge and self.g.grenade and t > self.bomb and 9 < math.dist(q, self.pos) < 20 and random.random() < 0.6 * dt:
+        if not refuge and self.g.bombs and t > self.bomb and 9 < math.dist(q, self.pos) < 20 and random.random() < 0.6 * dt:
             self.bomb = t + random.uniform(25, 50)
             self.g.grenade(self, q)
 
@@ -847,10 +866,13 @@ class Bot:
             self.still()
             self.seen = 0
             return self.order(None, steps)
-        if t >= self.think:
+        self.claws = bool(self.g.zones.RULES) and self.g.zones.claws(self.u, self.team)
+        if self.claws:
+            self.seen, self.hunt, self.alert = 0, None, None
+        elif t >= self.think:
             self.think = t + 0.25
             self.look(t)
-            if USED_BY and self.ability_id and self.g.able and t >= self.human_time:
+            if USED_BY and self.ability_id and self.g.able and t >= self.human_time and (not self.g.zones.RULES or self.g.zones.ABILITIES):
                 self.ability(t)
         if self.seen:
             self.follow(dt)
@@ -914,11 +936,10 @@ class Bots:
         self.send, self.uid_table, self.pvp = send, uid_table, pvp
         self.kind = {1: rival_factor, 0: ally_factor}
         self.minimap = None  # the room puts it
-        self.sides = itertools.count(2)  # where everybody plays on their own, the team of each one
         self.L = [Bot(self, 1, rival_factor, i) for i in range(rivals)] + [Bot(self, 0, ally_factor, i) for i in range(allies)]
-        if zones.ALONE:
+        if zones.RULES:
             for b in self.L:
-                b.team = next(self.sides)
+                b.team = zones.joins()
         self.waiting = []
         self.answers = []  # emojis of those who have died: (when, who, which)
         self.t = 0
@@ -931,6 +952,9 @@ class Bots:
         zones.living = lambda: [(b.u, b.team, b.pos) for b in self.L if b.alive()] + [(h.u, h.team, p) for h in self.H if h.lives() for p in [h.pos()] if p]
         zones.index = lambda u, q: AGENT if q and q.u == u else next((x.i for x in (*self.L, *self.H) if x.u == u), None)
         zones.picks = self.did
+        zones.rearms, zones.strikes = self.rearms, self.strikes
+        zones.converts = lambda *a: self.converts(*a)
+        zones.signs = lambda u, what: self.signs(u, what)
         zones.nav = nav
         zones.players = lambda: {h.u for h in self.H}
         zones.standing = lambda: [(b.u, b.team) for b in self.L if b.alive() or b in self.waiting] + [(h.u, h.team) for h in self.H if h.lives()]
@@ -950,15 +974,20 @@ class Bots:
     def human(self, u):
         return next((h for h in self.H if h.u == u), None)
 
+    @property
+    def bombs(self):
+        """whether they carry grenades"""
+        return self.grenade and (not self.zones.RULES or self.zones.ABILITIES)
+
     def hidden(self, bot, u):
         h = self.human(u)
         return bool(h) and h.hidden(bot)
 
     def adjust(self, n0, n1):
         """how many bots in each team: they leave their place to the players who come in and take it back when they go"""
-        alone = self.zones.ALONE
-        for e, n in ((1, n0 + n1),) if alone else ((0, n0), (1, n1)):
-            L = [b for b in self.L if alone or b.team == e]
+        rules = self.zones.RULES
+        for e, n in ((1, n0 + n1),) if rules else ((0, n0), (1, n1)):
+            L = [b for b in self.L if rules or b.team == e]
             for b in L[max(0, n) :]:
                 b.take_off()
                 self.L.remove(b)
@@ -966,7 +995,7 @@ class Bots:
                 if self.scoreboard and b.u:
                     self.scoreboard.outside(b.u)
             for k in range(len(L), n):
-                b = Bot(self, next(self.sides) if alone else e, self.kind[e], k)
+                b = Bot(self, self.zones.joins() if rules else e, self.kind[e], k)
                 self.L.append(b)
                 self.t and self.waiting.append(b)
 
@@ -1114,7 +1143,7 @@ class Bots:
                 bool(k) and k.is_mine[1],
                 where,
                 k.is_mine[2] if k else None,
-                bool(k) and k.is_mine[3],
+                k.is_mine[3] if k else any(b.u == killer and b.claws for b in self.L),
                 {x.u: x.ms + 1} if x else v and {None: v.clock(True), dies: v.clock()},
             )
             F.add_up(killer, kills=1, points=p)
@@ -1128,12 +1157,52 @@ class Bots:
                 if h and h.ultra:
                     h.ultra.add("DamageAssist")
                 F.add_up(u, assists=1, points=h.announcer.grant(ASSIST, title) if h and h.announcer else 50)
-            self.zones.ALONE and self.pvp.counts()
+            if self.zones.RULES:
+                b = next((b for b in self.L if b.u == killer), None)
+                how = (k.is_mine[0] if not k.is_mine[2] else None, k.is_mine[3]) if k else (b and not b.con and b.weapon, False)
+                self.zones.killed(killer, dies, *how)
+                self.pvp.counts()
         if v:
             v.touched = {}
         emoji = x and F and bot_mind.answer(bool(k) and k.is_mine[1])
         if emoji:
             self.answers.append((time.time() + random.uniform(0.9, 2.2), x.u, emoji))
+
+    # --- the modes with RULES
+    def rearms(self, u):
+        """that one carries now the weapon the mode says"""
+        b = next((b for b in self.L if b.u == u), None)
+        h = self.human(u)
+        if b and b.alive():
+            b.arm_yourself(self.zones.arms(u, b.team))
+            b.carries()
+        elif h:
+            h.rearms()
+
+    def strikes(self, u, v, d):
+        """u touches v"""
+        b = next((b for b in self.L if b.u == u), None)
+        if not b:
+            h = self.human(u)
+            return h and self.yours(v, d, self.zones.arms(u, h.team), who=h, melee=True)
+        give = next((e[2] for e in self.enemies(b) if e[0] == v), None)
+        if give:
+            b.con = b.fires_from = None
+            b.moves.jump(time.time())  # what is seen of the blow
+            give(d, b)
+
+    def converts(self, u, team, appears=False):
+        """to the other team. appears = whoever is alive goes to its spawn"""
+        x = next((b for b in self.L if b.u == u), None) or self.human(u)
+        self.scoreboard.J[u]["team"] = team
+        if x:
+            x.team = team
+            x.touched = {}
+        self.scoreboard.send_to(u)
+        if appears and isinstance(x, Bot) and x.alive():
+            x.create()
+
+    signs = staticmethod(lambda u, what: None)  # the room puts it
 
     def avenge(self, x, pos):
         """those of its team who were near go for whoever did it"""
@@ -1191,8 +1260,8 @@ class Bots:
         a = x or v
         if a is None:
             return None
-        if a.team == k.team or self.zones.ALONE and self.pvp.stage != IN_GAME:
-            return True  # no friendly fire, nor without doors before it begins
+        if a.team == k.team or self.zones.RULES and (self.pvp.stage != IN_GAME or not melee and not ability_id and self.zones.claws(k.u, k.team)):
+            return True  # no friendly fire, nor without doors before it begins, nor bullets from whoever only has claws
         if x:
             if x.blow(d, None if burn else k.pos(), k.u):
                 self.note_down(k.u, x.u, x)

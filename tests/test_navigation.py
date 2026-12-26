@@ -18,7 +18,7 @@ for k, m in MP.items():
     t = time.time()
     M = mesh_nav(k)
     t1 = time.time() - t
-    ways = Bots(None, None, types.SimpleNamespace(ALONE=False), None, None, None, None, M, 0, thread=False)
+    ways = Bots(None, None, types.SimpleNamespace(RULES=""), None, None, None, None, M, 0, thread=False)
     n = f = 0
     worst = 0
     rat = []

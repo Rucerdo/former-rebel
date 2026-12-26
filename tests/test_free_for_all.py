@@ -18,33 +18,13 @@ from server import game_server as G
 from server import room
 from server.match_state import ENDED, IN_GAME
 from server.proxy import rd_varint
-from tests.pretend_player import misread, put_in, zz
-
-
-# two players: the game of each one
-def wait(what, seconds=15):
-    t = time.time()
-    while not what():
-        assert time.time() - t < seconds, "it does not come"
-        time.sleep(0.03)
+from tests.pretend_player import misread, put_in, sides, wait, zz
 
 
 def points(c):
     m = [m for o, m in c.M if o == 33][-1]
     a, i = rd_varint(m, 0)
     return a >> 1, rd_varint(m, i)[0] >> 1
-
-
-def sides(c):
-    """{position of each one: team}, as that game has been told last"""
-    r = {}
-    for o, m in c.M:
-        if o == 35:
-            _, i = rd_varint(m, 0)
-            who, i = rd_varint(m, i)
-            _, i = rd_varint(m, i)
-            r[who] = rd_varint(m, i)[0] >> 1
-    return r
 
 
 a, pa, ta = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
@@ -98,6 +78,6 @@ told = []
 pa.send_to = pb.send_to = lambda **d: "refused" in d and told.append(d["refused"])
 with S.k:
     S.change("deathmatch", "attica")
-wait(lambda: not S.living)
+wait(lambda: not S.living and len(told) == 2)
 assert told == ["world"] * 2 and not S.failures, told
 print("free for all fine")

@@ -29,7 +29,7 @@ class Player(types.SimpleNamespace):
 def mount(*pos, ally=None):
     """bots at those positions, without a mesh"""
     S.clear()
-    Z = types.SimpleNamespace(ALONE=False, falls=lambda *a: None, Z=[], arena=None)
+    Z = types.SimpleNamespace(RULES="", falls=lambda *a: None, Z=[], arena=None)
     g = BT.Bots(
         lambda o, b, q=None: S.append((o, b)),
         lambda: n[0],

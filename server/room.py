@@ -244,11 +244,12 @@ class Double:
         self.ms = 0
         self.anchor = self.preview = None
         self.placed = True
-        self.send_to(
-            32,
-            op32(pos[:3], yaw, h.i, random.randrange(1000, 30000), 100, S.scoreboard.side(h.team), e["faction"], j, j + 1, j + 2, h.account, h.title),
-            f"op32 {h.title} appears at {[round(v, 1) for v in pos[:3]]}",
-        )
+        number = random.randrange(1000, 30000)
+        body = lambda q=None: op32(
+            pos[:3], yaw, h.i, number, 100, S.scoreboard.side(h.team, q), e["faction"], j, j + 1, j + 2, h.account, h.title
+        )  # each one sees them in their own team or in the other
+        self.red.append((32, body))
+        self.send.each_one(32, body, f"op32 {h.title} appears at {[round(v, 1) for v in pos[:3]]}")
         r = equipment.clothes(e)
         if r:
             j = S.n
@@ -361,8 +362,8 @@ class Room:
         self.pvp = Match(self.send)
         self.zones = self.of_mode()
         self.scoreboard = Scoreboard(self.send, self.uid_table)
-        self.scoreboard.alone = self.zones.ALONE  # for the whole life of the room (change)
-        self.pvp.board = self.scoreboard if self.zones.ALONE else None
+        self.scoreboard.facing = bool(self.zones.RULES)  # for the whole life of the room (change)
+        self.pvp.board = self.scoreboard if self.zones.RULES else None
         self.pvp.order = self.scoreboard.order
         self.pvp.goes_on = self.rotate
         self.rv = Bots(
@@ -383,6 +384,8 @@ class Room:
         )
         self.rv.room = True
         self.rv.fresh = self.fresh
+        self.rv.converts = self.converts
+        self.rv.signs = self.signs
         self.minimap = self.rv.minimap = passives.Minimap(self.rv, lambda h, op, b: h.send_out(op, b))
         nobody = types.SimpleNamespace(pos=lambda: None, yaw=lambda: 0, lives=lambda: False, healing=lambda n: None, team=1, u="", attacker=None)
         self.E = []
@@ -479,7 +482,7 @@ class Room:
     def enter(self, h):
         """connected: they get a team"""
         c = [sum(j.team == e for j in self.J) for e in (0, 1)]
-        h.team = next(self.rv.sides) if self.zones.ALONE else 0 if TOGETHER or c[0] <= c[1] else 1
+        h.team = self.zones.joins() if self.zones.RULES else 0 if TOGETHER or c[0] <= c[1] else 1
         h.u = PERSONAL + "%016X" % random.randrange(1 << 40, 1 << 48)
         h.account = bot_account(h.u, h.title)
         h.inside = False
@@ -514,6 +517,8 @@ class Room:
             self.share_out()
             if first:
                 self.rv.create(BOTS_DELAY)
+            if self.zones.claws(h.u, h.team):
+                self.signs(h.u, "infected")
         h.double.create(pos, yaw, e)
 
     def up_to_date(self, h):
@@ -522,13 +527,41 @@ class Room:
             L = self.extra[k : k + 100]
             h.send_out(26, b"\0" + varint(sum(c for c, _ in L)) + b"".join(b for _, b in L))
         h.ignore = set(self.devices)
-        for b in [b for b in self.rv.L if b.placed] + [q.double for q in self.H if q.double.placed]:
+        self.shows_bodies(h)
+
+    def shows_bodies(self, h, again=False):
+        """everybody else there is, for that player only. again = they already had them, with the teams of before"""
+        for b in [b for b in self.rv.L if b.placed] + [q.double for q in self.H if q is not h and q.double.placed]:
+            i = b.i if isinstance(b, Bot) else b.h.i
+            if again:
+                self.minimap.gone(i, h)
+                h.send_out(79, b"\1" + varint(i))
             for op, m in b.red:
-                h.send_out(op, m)
-            h.base[b.i if isinstance(b, Bot) else b.h.i] = b.n + 1
+                h.send_out(op, m(h) if callable(m) else m)
+            h.base[i] = b.n + 1
+
+    def converts(self, u, team, appears=False):
+        """somebody changes sides in the middle of the match. For their own game they are always in team 0: it is the others who change"""
+        Bots.converts(self.rv, u, team, appears)
+        h = self.rv.human(u)
+        if not h:
+            return
+        for x in self.scoreboard.J:
+            x == u or self.scoreboard.send_to(x)
+        self.shows_bodies(h, True)
+        self.pvp.tells_points()
+        p = h.pos()
+        if h.lives() and p and h.double.placed:
+            h.double.create(p, h.yaw(), h.double.wears)
+        h.becomes(appears)
+
+    def signs(self, u, what):
+        """a sign on their screen, in the language of their launcher"""
+        h = self.rv.human(u)
+        h and h.pu.send_to(sign=what)
 
     def share_out(self):
-        if self.zones.ALONE:
+        if self.zones.RULES:
             return self.rv.adjust(0, ALLIES + 1 + RIVALS - len(self.H))
         c = [sum(h.team == e for h in self.H) for e in (0, 1)]
         self.rv.adjust(ALLIES + 1 - c[0], RIVALS - c[1])
@@ -614,8 +647,8 @@ class Room:
         """another mode or map. Those of the same world, without reloading; for another one everybody has to join again, which their launcher does by itself"""
         modes.store(mode, arena)
         "FR_MODE" in os.environ and os.environ.update(FR_MODE=mode, FR_MAP=arena)
-        if not modes.same_world(self.arena, arena) or modes.alone(mode) != self.zones.ALONE:  # the teams of each game are given on entering
-            self.log(f"[ROOM] {mode} on {arena}: another world or other teams, everybody joins again")
+        if not modes.same_world(self.arena, arena) or modes.rules(mode) != self.zones.RULES:  # the teams of each game are given on entering
+            self.log(f"[ROOM] {mode} on {arena}: another world or other rules, everybody joins again")
             self.over, self.living = True, False
             for h in self.J:
                 admin.kick(h, "world", "")

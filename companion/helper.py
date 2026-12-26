@@ -18,6 +18,7 @@ from companion.signs import INSIDE, NEAR, NOTICE
 
 NAMES_FILE = paths.state("names.json")
 SCRIPTS = {"faction": 2, "respawn_button": 1, "team": 1}  # script -> how many whole numbers it takes
+SIGNS = ("infected", "chosen", "last")  # texts of the window that the match can show
 HIDDEN = 0x08000000
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -99,6 +100,10 @@ class Helper:
             self.pause = time.time() + 30
             self.playing = False
             log_line("REFUSED", str(d["refused"])[:20], "|", str(d.get("text") or "")[:120])
+        if str(d.get("sign")) in SIGNS:
+            from launcher.i18n import t
+
+            d["notice"] = t("sign." + d["sign"])
         if "notice" in d:
             with open(NOTICE, "w", encoding="utf-8") as f:
                 f.write(str(d["notice"])[:120])

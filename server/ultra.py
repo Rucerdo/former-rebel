@@ -16,6 +16,7 @@ NAMES = {
     "zonecontrol": "Control2",
     "deathmatch": "TeamDeathmatch",
     "freeforall": "TeamDeathmatch",
+    "infected": "TeamDeathmatch",
     "hotshot": "GameMode_012",
     "bomb": "GameMode_017",
     "flags": "GameMode_006",

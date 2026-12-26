@@ -2,6 +2,7 @@
 the bounties picked up count: a rival's gives points, a teammate's is only taken away from the others. Whoever picks up several in one life becomes the Hot Shot: each one
 is worth more to them and they leave more behind when they fall."""
 
+import itertools
 import math
 import random
 import struct
@@ -17,6 +18,7 @@ THING = 0x91416ACA  # the object of the game that is picked up
 REACH, HEIGHT = 1.5, 2.2  # metres at which it is picked up
 STAYS = 60  # seconds on the ground
 PICKED_UP, VALUE, SOURCE_TEAM = 19, 20, 24  # places of these values among the shared ones of the game's sheet
+TEAMS = itertools.count(2)  # those of the modes where each one has their own
 BOTH = 3  # both teams can pick it up
 HOT, WORTH, LEAVES = 3, 3, 3  # bounties of one life to become the Hot Shot, what each is worth to them and how many they leave
 
@@ -64,8 +66,10 @@ class FreeForAll(Deathmatch):
     """Everybody against everybody. The game only knows two teams, so each one is told that they are alone in theirs and all the rest are in the other;
     the score is their kills against those of the best of the others"""
 
+    RULES = "alone"
     ALONE = True
     KILLS = False  # they are counted one by one (match_state.py)
+    joins = lambda self: next(TEAMS)
 
     def spawn_point(self, team=0, order=None):
         """as far as possible from everybody, and not where somebody has just appeared"""

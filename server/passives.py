@@ -161,9 +161,9 @@ class Minimap:
     def shot(self, u):
         self.noisy[u] = self.watch() + HEARD
 
-    def gone(self, i):
-        """character i is about to disappear"""
-        for h in self.rv.H:
+    def gone(self, i, only=None):
+        """character i is about to disappear, for everybody or for one player"""
+        for h in [only] if only else self.rv.H:
             x = self.told.get(h.u, {}).pop(i, None)
             x and x[1] and self.emit(h, 524, op524(i, False))
 

@@ -68,7 +68,7 @@ def maps():
         modes = [
             "domination",
             "occupy",
-            *(["zonecontrol"] if m["phases"] else ["deathmatch", "freeforall", "hotshot"]),
+            *(["zonecontrol"] if m["phases"] else ["deathmatch", "freeforall", "gungame", "infected", "hotshot"]),
             *(k for k in ("escort", "tilt", "elimination", "bomb", "flags") if k in m),
         ]
         M[name] = dict(m, zones=zones, modes=modes, title=text(m["title"]) or name.capitalize())

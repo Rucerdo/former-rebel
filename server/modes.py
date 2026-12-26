@@ -11,6 +11,7 @@ from server.capture import NOBODY, Capture
 from server.flags import Flags
 from server.kill_modes import Deathmatch, FreeForAll, HotShot
 from server.match_state import IN_GAME, op487, varint, zz
+from server.own_modes import LADDER, GunGame, Infected
 from server.rounds import Bomb, Elimination
 from server.vehicle import Escort, Tilt
 from server.zone_control import Control
@@ -110,6 +111,8 @@ MODES = {
     "zonecontrol": ("Zone Control", "4EF8D9875F2891120002D553BFFEDF15", Control, 500, 3),
     "deathmatch": ("Team Deathmatch", "4EF8D9875D1CDE0F00032C3AEB9794A9", Deathmatch, 100, 10),
     "freeforall": ("Free For All", "4EF8D9875D1CDE0F00032C3AEB9794A9", FreeForAll, 30, 10),  # for the game, it is a Team Deathmatch
+    "gungame": ("Gun Game", "4EF8D9875D1CDE0F00032C3AEB9794A9", GunGame, len(LADDER), 10),  # these two are of this project (own_modes.py)
+    "infected": ("Infected", "4EF8D9875D1CDE0F00032C3AEB9794A9", Infected, 12, 4),
     "hotshot": ("Hot Shot", "7720D958630506B0000A4A30569EEE87", HotShot, 125, 10),
     "elimination": ("Team Elimination", "D78CAF685A53A145000011F85E72783F", Elimination, 4, 1.5),
     "bomb": ("Bomb!", "7720D9586455AB3200030345C139D9C6", Bomb, 6, 2),
@@ -139,9 +142,9 @@ def same_world(a, b):
     return MAPS[a]["world"] == MAPS[b]["world"]
 
 
-def alone(mode):
-    """whether everybody plays on their own"""
-    return MODES[mode][2].ALONE
+def rules(mode):
+    """the ones that make it necessary to join again"""
+    return MODES[mode][2].RULES
 
 
 def chosen():
@@ -167,6 +170,7 @@ def create(mode, arena, send, uid_table, pvp, where, **k):
     pvp.limit = int(os.environ.get("FR_LIMIT", limit))
     pvp.lasts = 60 * float(os.environ.get("FR_MINUTES", minutes))
     pvp.kills = group.KILLS
+    pvp.counted = group.COUNTS if group.ALONE else None
     z = group(send, uid_table, pvp, where, **k)
     pvp.mode, pvp.rounds = z, group.ROUNDS
     z.arena = MAPS[arena]
@@ -207,6 +211,8 @@ ICON = {
     "zonecontrol": 3327647141,
     "deathmatch": -654991376,
     "freeforall": -654991376,
+    "gungame": -654991376,
+    "infected": -654991376,
     "hotshot": 1892785747,
     "elimination": -951374393,
     "bomb": 1654344807,
@@ -220,6 +226,8 @@ KIND = {
     "zonecontrol": 18,
     "deathmatch": 0,
     "freeforall": 0,
+    "gungame": 0,
+    "infected": 0,
     "hotshot": 36,
     "elimination": 1,
     "bomb": 41,

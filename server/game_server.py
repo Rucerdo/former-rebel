@@ -11,6 +11,7 @@ import struct
 import time
 
 from server import tables
+from server.own_modes import FATAL
 from server.proxy import rd_varint, varint
 from server.zstd_stream import Decoder, Encoder
 
@@ -538,6 +539,7 @@ def _session(conn, log, pu, h, S):
         gates.close()
         tp = spot = spawn_point()
         store.places(spot)
+        S.zones.arms(h.u, h.team) and enqueue(time.time() + 0.2, renew)  # each match begins with the first weapon of the mode
 
     h.translate = translate
     spot = spawn_point()
@@ -580,7 +582,7 @@ def _session(conn, log, pu, h, S):
     def damage(n):  # a rival hits you (or your own grenade)
         if not alive or death[0]:
             return
-        n = ef.brake(n)
+        n = S.zones.hurts(h.u, h.team, ef.brake(n))
         hurt[0] = time.time()
         if extra_j[0]:
             q = min(extra_j[0], n)
@@ -761,6 +763,8 @@ def _session(conn, log, pu, h, S):
             return
         u, P = u
         old_one = player_weapon[0]
+        if not S.zones.DROPS or S.zones.claws(h.u, h.team):
+            return
         if not old_one:
             try:
                 old_one = attachments.weapons_of(attachments.selection()["loadout"])[0]
@@ -805,14 +809,35 @@ def _session(conn, log, pu, h, S):
     def give_weapon(e, u, slot_index):
         P = attachments.fitted(u, e["loadout"], e)
         i = carry_to(lambda k: k.weapon(u, slot_index, P))()
-        waiting.append((time.time() + AMMO, lambda: send(437, op437(AGENT, i, attachments.clip(u, P), attachments.reserve(u, P)), "op437 ammo")))
+        bullets = (0, 0) if S.zones.claws(h.u, h.team) else (attachments.clip(u, P), attachments.reserve(u, P))
+        waiting.append((time.time() + AMMO, lambda: send(437, op437(AGENT, i, *bullets), "op437 ammo")))
         waiting.sort(key=lambda x: x[0])
+
+    def armed():
+        """the weapon of the mode, in the place where the game carries that kind"""
+        u = S.zones.arms(h.u, h.team)
+        u and give_weapon(attachments.selection(), u, 2 if weapons.sheet(u)["group"] == "Pistol" else 0)
+
+    h.rearms = lambda: h.lives() and ready and enqueue(time.time() + 0.1, armed)
+
+    def refit():
+        """everything they carry again, in the turn of their own session: the choice that is read is that of whoever runs it"""
+        e = menus.apply()[1]
+        deliver(e | {"loadout": None}, e)
+
+    def becomes(appears=False):
+        """they have changed sides: what they carry, and where they are if they are alive"""
+        if ready and not (death[0] and S.zones.claws(h.u, h.team)):  # if they have just fallen, their equipment is already on its way
+            enqueue(time.time(), refit)
+        appears and h.lives() and translate()
+
+    h.becomes = becomes
 
     def dress():
         """skins and outfit changed in the launcher during the match: applied at once. The rest waits until you die"""
         given[1] = time.time() + 1
         a, e = given[0], attachments.selection()
-        if not a or a == e or death[0] or waiting:
+        if not a or a == e or death[0] or waiting or S.zones.arms(h.u, h.team):
             return
         n = a | {k: e.get(k) or {} for k in ("skins", "outfits")}
         if equipment.clothes(n) != equipment.clothes(a):
@@ -841,24 +866,33 @@ def _session(conn, log, pu, h, S):
 
         def rest():
             nonlocal grenade
+            passive.wear(h.faction, AGENT)
+            if not S.zones.ABILITIES:
+                return
             g = carry_to(equipment.abilities, e)()
             pending.clear()
             charge.delivered(bool(fac))
-            passive.wear(h.faction, AGENT)
-            if g:
+            if g and S.zones.claws(h.u, h.team):
+                grenade = [0, 0]
+                send(17, ammo_of(g, 0), "op17 no grenades")
+            elif g:
                 grenade = [g, 0]
                 send(17, ammo_of(g, 1), "op17 grenade ready")
 
         t = time.time()
         u, sec = attachments.weapons_of(e["loadout"])
         player_weapon[:] = [None, 0, None, []]
-        waiting[:] = [x for x in waiting if x[1] is tick] + [
-            (t, lambda: weapon(sec, 2)),
-            (t + AMMO + 0.1, lambda: weapon(u, 0)),
-            (t + 0.5, lambda: memory("respawn_button", 0)),
-        ]
+        empty = S.zones.claws(h.u, h.team)
+        both = [(t, lambda: weapon(sec, 2)), (t + AMMO + 0.1, lambda: weapon(u, 0))]
+        if empty:  # the pistol in the hand
+            both = [(t, lambda: weapon(u, 0)), (t + AMMO + 0.1, lambda: weapon(sec, 2))]
+        waiting[:] = [x for x in waiting if x[1] is tick] + [(t + 0.5, lambda: memory("respawn_button", 0))]
+        waiting.extend([(t, armed)] if S.zones.arms(h.u, h.team) and not empty else both)
         if ability_id or before.get("loadout") != e["loadout"]:
             waiting.append((t + 2 * AMMO + 0.3, rest))
+        elif grenade[0] and S.zones.claws(h.u, h.team):
+            send(17, ammo_of(grenade[0], 0), "op17 no grenades")
+            grenade[:] = [0, 0]
         elif grenade[0]:
             grenade[1] = 0
             send(17, ammo_of(grenade[0], 1), "op17 grenade restocked")
@@ -885,7 +919,7 @@ def _session(conn, log, pu, h, S):
 
     def swap(e):
         """to the other team: appears again at its spawn"""
-        if S.zones.ALONE:
+        if S.zones.RULES:
             return
         h.team = scoreboard.J[h.u]["team"] = e
         scoreboard.send_to(h.u)
@@ -917,7 +951,7 @@ def _session(conn, log, pu, h, S):
         if q and math.dist(p, q) > REACH + 2:  # both have moved since: the game of each one sees the other a little late
             return
         log(f"[GAME] blow to {u}")
-        blow(u, HIDDEN_BLADE if slow else BLOW, "melee", hand[0])
+        blow(u, HIDDEN_BLADE if slow else FATAL if S.zones.claws(h.u, h.team) else BLOW, "melee", hand[0])
 
     struck = [0]
 
@@ -944,7 +978,7 @@ def _session(conn, log, pu, h, S):
         if alive:
             if not room.reserved():
                 ef.turn()
-            n = weapons.title(ef.near[2]) if ef.near else None
+            n = weapons.title(ef.near[2]) if ef.near and not S.zones.claws(h.u, h.team) else None
             if n != banner[0]:  # time left until F works
                 banner[0] = n
                 pu.send_to(near=n or "")
@@ -987,7 +1021,9 @@ def _session(conn, log, pu, h, S):
             back()  # to its spawn; the op3 of receive() gives the health once its orders carry the new position
         own = tables.abilities().get(str(player_faction[0]))
         holds = bool(own) and hand[0] == own["ultra"]["object"]
-        charge.turn(h.lives() and pvp.stage == IN_GAME, S.zones.Z, h.pos(), h.team, holds, S.zones.doing(h.u))
+        if S.zones.claws(h.u, h.team):
+            charge.zero()  # the infected have no Ultra
+        charge.turn(h.lives() and pvp.stage == IN_GAME and S.zones.ABILITIES, S.zones.Z, h.pos(), h.team, holds, S.zones.doing(h.u))
 
     def handle(l):
         """one order (admin window, companion, tests)"""
@@ -1177,7 +1213,7 @@ def _session(conn, log, pu, h, S):
                 U.append(f"{hi:016X}{lo:016X}")
             falling = U[1] == WEAPON_DROPS and re.search(rb"WeaponItemTypeUID = #([0-9A-F]{32})", m)  # on death the game asks to drop the weapon
             if falling and h.pos():
-                ef.drop(falling[1].decode(), h.pos(), carries(falling[1].decode()))
+                S.zones.DROPS and not S.zones.claws(h.u, h.team) and ef.drop(falling[1].decode(), h.pos(), carries(falling[1].decode()))
                 col = None
             shot = launching(m)
             saw = shot and shot[0] == SAW
@@ -1196,7 +1232,7 @@ def _session(conn, log, pu, h, S):
                 ef.shoot([col[1][0], col[1][1] + EYES, col[1][2]])
                 col = None
                 begun and ef.paint.goes_on("a grenade of the M79", begun)
-            refused = k and time.time() < ef.locked and U[1] in effects.DEF
+            refused = k and U[1] in effects.DEF and (time.time() < ef.locked or not S.zones.ABILITIES)
             what = "saw" if saw else "grenade" if shot else ef.field(begun) if begun else None
             if k and not (saw or shot or refused):
                 what = next((q for q in map(ef.use, dict.fromkeys(U[1:])) if q), None)  # second and third: definition and its parent

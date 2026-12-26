@@ -149,7 +149,8 @@ class Match:
         self.show = None  # mvp.py: the scene of the best player
         self.goes_on = None  # goes_on() -> True if it has already started something else (map rotation)
         self.names = None  # names() -> index of NAMED in the table
-        self.board = None  # where everybody plays on their own, the scoreboard: what counts is the kills of each one
+        self.board = None  # in the modes with RULES, the scoreboard: it knows how each player sees the teams
+        self.counted = None  # where everybody plays on their own, which number of the scoreboard counts
         self.order = None  # order() -> [[sheets of team 0, the best first], [team 1]] for the final summary
 
     def place(self, stage, lasts):
@@ -211,9 +212,9 @@ class Match:
 
     def seen(self, q=None):
         """the score, as that player sees it: of the two teams or, where everybody plays on their own, theirs and that of the best of the others"""
-        if not self.board:
-            return self.points
-        kills = {j["team"]: j["kills"] for j in self.board.J.values()}
+        if not self.counted:
+            return self.points[::-1] if q and self.board and q.team else self.points
+        kills = {j["team"]: j[self.counted] for j in self.board.J.values()}
         own = kills.pop(q.team, 0) if q else None
         L = sorted(kills.values(), reverse=True) + [0, 0]
         return L[:2] if q is None else [own, L[0]]
@@ -226,7 +227,7 @@ class Match:
 
     def counts(self):
         """somebody has brought down somebody, where everybody plays on their own"""
-        if self.board and self.stage == IN_GAME:
+        if self.counted and self.stage == IN_GAME:
             self.tells_points()
             if self.limit and self.seen()[0] >= self.limit:
                 self.finish()
@@ -326,8 +327,10 @@ class Match:
     def winner(self):
         """team that wins, or None. With everything taken by both, whoever was quicker: the second, or it would not have had time"""
         a, b = self.seen()
+        if self.counted:
+            return None if a == b else max(self.board.J.values(), key=lambda j: j[self.counted])["team"]
         if self.board:
-            return None if a == b else max(self.board.J.values(), key=lambda j: j["kills"])["team"]
+            return self.mode.wins()
         if a == b:
             return self.mode.attacker if self.round and self.limit and a >= self.limit else None
         return 0 if a > b else 1

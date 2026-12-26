@@ -161,7 +161,10 @@ class Capture:
     OVERTIME = None  # seconds of the bar that empties when the time is over and nobody is at it; 0, ends at once; None, there is no overtime
     attacker = 0
     pressed = -math.inf  # last time somebody was at it
+    RULES = ""  # its own way of making teams or giving weapons: then each game is told that its player is in team 0, and changing to it means joining again
     ALONE = False  # everybody against everybody: each one is a team of their own
+    COUNTS = "kills"  # what wins then: which number of the scoreboard
+    ABILITIES = DROPS = True  # whether there are abilities and grenades, and whether the weapon of whoever dies can be picked up
     ONE_LIFE = False  # nobody returns until the next round, and each round is worth one point
     DRAWS = 3  # rounds without a winner that end the match, in those modes
     BETWEEN = BETWEEN
@@ -187,6 +190,10 @@ class Capture:
         self.picks = lambda who, what, times=1: None  # somebody has done something that gives points: the kinds of announcer.py (bots.py)
         self.index = lambda who, q: None  # position in the table of that character, as player q sees it (bots.py)
         self.paint = None  # draws a script of the game somewhere (room.py)
+        self.rearms = lambda who: None  # that one has another weapon now (bots.py)
+        self.strikes = lambda who, whom, damage: None  # a blow without weapon (bots.py)
+        self.converts = lambda who, team, appears=False: None  # changes sides; appears = also at the spawn, if they are alive (room.py)
+        self.signs = lambda who, what: None  # a sign on their screen: a text of the window, sign.WHAT (room.py)
         self.on_taking = lambda team, inside: None  # team inside the zone being judged; positions of the bots of team e (bots.py)
 
     def place(self, pos, **more):
@@ -282,6 +289,31 @@ class Capture:
     def insists(self, who):
         """whether that bot goes there even if it has seen an enemy on the way"""
         return False
+
+    # --- only for those with RULES
+    def joins(self):
+        """team of whoever comes in"""
+
+    def arms(self, who, team=0):
+        """the weapon they carry, or None: those of their loadout"""
+
+    def claws(self, who, team):
+        """whether they fight without weapons"""
+        return False
+
+    def hurts(self, who, team, damage):
+        """what is left of that damage when it reaches them"""
+        return damage
+
+    def leaves(self, bot):
+        """(weapon, attachments) that stay on the ground when that bot dies, or None"""
+        return (bot.weapon, bot.attachments) if self.DROPS else None
+
+    def killed(self, killer, dies, weapon, melee=False):
+        """a kill, already in the scoreboard. weapon = None if it was with an ability"""
+
+    def wins(self):
+        """team that wins, or None: the one with more points"""
 
     def holds(self, who, uid, on):
         """that player starts or stops holding the key at an object of the mode"""

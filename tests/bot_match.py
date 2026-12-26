@@ -43,8 +43,8 @@ def match(mode, rivals, allies, arena="attica"):
     z = modes.create(mode, arena, s, lambda: s.n, p, lambda: None, watch=clock)
     board = Scoreboard(s)
     g = BT.Bots(s, lambda: s.n, z, lambda: None, lambda: True, lambda *a: None, p, NavMesh(arena), rivals, allies, thread=False, scoreboard=board)
-    board.alone = z.ALONE
-    p.board = board if z.ALONE else None
+    board.facing = bool(z.RULES)
+    p.board = board if z.RULES else None
     p.begins()
     z.charge()
     g.create()

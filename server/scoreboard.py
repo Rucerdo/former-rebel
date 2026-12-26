@@ -106,13 +106,13 @@ I_AM = account(MINE)  # your identity in the scoreboard
 
 
 class Scoreboard:
-    ZERO = dict(points=0, kills=0, deaths=0, assists=0, zones=0, support=0)  # kills = made, deaths = suffered
+    ZERO = dict(points=0, kills=0, deaths=0, assists=0, zones=0, support=0, level=0)  # kills = made, deaths = suffered; level = in Gun Game
 
     def __init__(self, send, uid_table=None):
         self.send, self.uid_table = send, uid_table
         self.J = {}
         self.careers = Careers()
-        self.alone = False  # everybody against everybody: each one has a team of their own
+        self.facing = False  # each game is told that its player is in team 0 (the modes with RULES)
         self.last = {}  # {who died: index of that kill}, until they answer with an emoji
         self.another = []  # table() = op26 entries already sent
 
@@ -142,7 +142,7 @@ class Scoreboard:
 
     def side(self, team, q=None):
         """that team, as the game of player q has to know it: it only understands 0 and 1"""
-        return team if not self.alone else 0 if q and q.team == team else 1
+        return team if not self.facing else 0 if q and q.team == team else 1
 
     def sees(self, uid, q):
         """the sheet as player q (Human) sees it: their own always has index 2 and their own account"""
@@ -154,7 +154,7 @@ class Scoreboard:
         j = self.J.pop(uid, None)
         self.careers.of.pop(uid, None)
         if j:
-            self.send(35, op35(j["i"], self.side(j["team"]), j["ident"], outside=True), f"op35 {j['title']} leaves")
+            stop(self.send, 35, lambda q: op35(j["i"], self.side(j["team"], q), j["ident"], outside=True), f"op35 {j['title']} leaves")
 
     def stage(self, uid, e):
         if uid in self.J and self.J[uid]["stage"] != e:

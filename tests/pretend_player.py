@@ -134,3 +134,22 @@ def misread(c):
             if r[1:] != (True, 1, 0):
                 bad.append((o, r[1:], m[:40].hex()))
     return bad, len(seen), len(e.uids)
+
+
+def wait(what, seconds=15):
+    t = time.time()
+    while not what():
+        assert time.time() - t < seconds, "it does not come"
+        time.sleep(0.03)
+
+
+def sides(c):
+    """{position of each one: team}, as that game has been told last"""
+    r = {}
+    for o, m in c.M:
+        if o == 35:
+            _, i = rd_varint(m, 0)
+            who, i = rd_varint(m, i)
+            _, i = rd_varint(m, i)
+            r[who] = rd_varint(m, i)[0] >> 1
+    return r

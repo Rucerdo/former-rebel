@@ -125,7 +125,7 @@ def status(d):
         return r
     with S.k:
         P = S.pvp
-        r.update(mode=S.mode, arena=S.arena, stage=P.stage, points=list(P.seen()), alone=S.zones.ALONE, limit=P.limit, failures=S.failures)
+        r.update(mode=S.mode, arena=S.arena, stage=P.stage, points=list(P.seen()), rules=S.zones.RULES, limit=P.limit, failures=S.failures)
         if P.stage is not None and (P.held is not None or P.until < 1e18):
             r["remains"] = max(0, int(P.until - time.time() if P.held is None else P.held))
         for h in S.J:

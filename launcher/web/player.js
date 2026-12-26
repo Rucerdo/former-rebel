@@ -26,8 +26,8 @@ const mapsOfMode = () => C.maps.filter((m) => m.modes.includes(S.mode));
 const atRandom = () => S.settings.random_map && mapsOfMode().length > 1; // the launcher draws it on playing
 const mapName = () => (atRandom() ? t('play.random_map') : map().name);
 /** whether the chosen map is in a part of the game that is only loaded on entering a match */
-const alone = (id) => C.modes.find((m) => m.id === id)?.alone;
-const needsReopening = () => S.match.map && (C.maps.find((m) => m.id === S.match.map).world !== map().world || alone(S.match.mode) !== alone(S.mode));
+const rules = (id) => C.modes.find((m) => m.id === id)?.rules;
+const needsReopening = () => S.match.map && (C.maps.find((m) => m.id === S.match.map).world !== map().world || rules(S.match.mode) !== rules(S.mode));
 const modeName = (id = S.mode) => t('mode.' + id);
 const someoneElses = () => !['', '127.0.0.1', 'localhost'].includes(S.settings.server.toLowerCase());
 const opened = () => S.match.phase !== 'stopped';
@@ -274,7 +274,7 @@ function matchOptions(settings, set, off) {
     h(
       'div.box.options',
       {},
-      alone(S.mode) ? ui.everybody(settings, set, off) : [people('rivals', 6), people('allies', 5)],
+      rules(S.mode) ? ui.everybody(settings, set, off) : [people('rivals', 6), people('allies', 5)],
       field(
         t('options.difficulty'),
         ui.difficulty(settings.level, (level) => set({ level }), off),
