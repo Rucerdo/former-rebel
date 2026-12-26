@@ -36,6 +36,8 @@ What stays on disk is the result: tables in `data/` and, unless they are turned 
 
 The game expects a platform library, web services and a login. The library in `client/` answers the platform calls with a made-up local player and leads the game's connections to `127.0.0.1`. There, `front_door` greets it, `web_services` answers the parameters and the update manifest (built from the installed files, so there is nothing to download), and `proxy` with the `service_*` modules answers the login, the profile and the list of servers, which always has one: the chosen one. The addresses and identifiers the game expects are not written in the code: `gamefiles/services.py` reads them from the installed copy.
 
+The game reads a model when somebody uses it for the first time. Each mode has a list of those it gets ready while the match loads, almost always empty: `launcher/preload.py` chooses the weapons, attachments and characters worth having, and the library in `client/` adds them to it.
+
 ## The match
 
 Port 11010 is TCP. The server speaks first; then comes TLS, and inside it a continuous zstd stream in each direction. A message is `varint(length << 1 | flag) + opcode + contents`.

@@ -7,6 +7,7 @@ import sys
 import time
 
 import paths
+from launcher import preload
 
 HIDDEN = 0x08000000
 # The game is told to accept the certificates made on this computer and not to wait for services that are gone
@@ -50,6 +51,7 @@ def main():
     services = paths.load_json(paths.data("services.json"))
     service = services["web"].split(".")[0].removeprefix("public-")
     env = os.environ | {"FR_HOSTS": " ".join(services["domains"]), "SSL_CERT_FILE": certificate, "SSL_CERT_DIR": paths.STATE}
+    env["FR_MODELS"] = preload.write()
     server = module("server.front_door", log="server_errors.log", env=env)
     try:
         time.sleep(4)

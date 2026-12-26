@@ -3,6 +3,7 @@
 //  1. Answers the platform API with a made-up local player: there is no account and nothing is sent anywhere.
 //  2. Sends the connections the game opens to its retired servers to this PC instead (names, ports 80 and 443).
 //  3. Makes the game accept this PC's own certificates and skip the remote key service.
+//  4. Asks the game to have the models of the match ready before they are needed.
 //
 // It only works with that game: in any other program it refuses to load (see ThisGame).
 //
@@ -524,6 +525,111 @@ static void Start() {
     CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr);
 }
 
+// --- 4. models ----------------------------------------------------------------------------------
+// Each mode has a list of models that the game gets ready while the match loads and keeps until it ends. The names of launcher/preload.py
+// (one per line, in the file of FR_MODELS) are added to the list of every mode, in memory asked for from the game itself, which is who
+// gives it back in the end. If anything is not where it should be, nothing is changed.
+struct Text {
+    char* at;
+    uint32_t room;
+    BYTE _p[3], outside;  // 1 = the letters are where `at` says; 0 = they fit in these 16 bytes
+};
+struct List {
+    Text* at;
+    uint32_t n, room;
+};
+static_assert(sizeof(Text) == 16 && sizeof(List) == 16, "layout of the game");
+static const uintptr_t SEED_A = 0x73b1738, SEED_B = 0x73b1740, TAKE = 0x349e180, GIVE_BACK = 0x349e1a0;
+static const uint32_t MOST_MODELS = 400, MOST_MODES = 512;
+static uint64_t Word(uint64_t at) {
+    uint64_t v = 0;
+    return at && Read((void*)at, &v, 8) ? v : 0;
+}
+// The main object of the game, which it keeps scrambled (same steps as the game at 0x1ad8890)
+static uint64_t Client() {
+    uint64_t o = Word((uint64_t)g_base + SEED_A) - Word((uint64_t)g_base + SEED_B), s[8];
+    o = (o >> 9 | o << 55) + 0x6e0;
+    if (!Read((void*)o, s, sizeof s)) return 0;
+    const BYTE* kind = (const BYTE*)s;
+    int n = kind[0x28] & 3;
+    uint64_t v = s[6];
+    for (int i = (n ? n : 1) - 1; i >= 0; --i) {
+        int k = kind[(i + 1) * 16 - 7] & 3;
+        if (k == 0) v = v - s[(i + 1) * 2] + 0xbd61f535807348f0;
+        if (k == 1) v = (v - s[(i + 1) * 2]) ^ 0x4850b782369ea882;
+    }
+    return v;
+}
+// Whether there is nothing left to do
+static bool AddModels(char* names, uint32_t count) {
+    uint64_t c = Client(), hidden[2];
+    if (!c || !Read((void*)(c + 0x5d0), hidden, sizeof hidden)) return false;
+    uint64_t modes = Word(Word((hidden[0] ^ hidden[1] ^ 0x7abe9754c3a072e7) + 0x1a8) + 0x250);
+    List table;
+    if (!modes || !Read((void*)(modes + 0x6a0), &table, sizeof table)) return false;
+    uint32_t n = table.n & 0x7fffffff;
+    if (!n || n > MOST_MODES) return false;  // not read yet
+    auto take = (void* (*)(size_t))(g_base + TAKE);
+    auto give_back = (void (*)(void*))(g_base + GIVE_BACK);
+    int done = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        uint64_t mode = Word((uint64_t)table.at + i * 24 + 16);
+        List now;
+        if (!mode || !Read((void*)(mode + 0x200), &now, sizeof now)) continue;
+        if (now.n > 64 || now.room > 1024 || now.n > now.room || !now.at != !now.room) continue;  // it does not look like the list
+        Text* more = (Text*)take((now.n + count) * sizeof(Text));
+        if (!more) continue;
+        if (now.n) memcpy(more, now.at, now.n * sizeof(Text));
+        char* name = names;
+        uint32_t k = now.n;
+        for (uint32_t j = 0; j < count; ++j, name += strlen(name) + 1) {
+            uint32_t size = (uint32_t)strlen(name) + 1;
+            Text t = {(char*)take(size), size, {0, 0, 0}, 1};
+            if (!t.at) break;
+            memcpy(t.at, name, size);
+            more[k++] = t;
+        }
+        *(List*)(mode + 0x200) = {more, k, now.n + count};
+        if (now.at) give_back(now.at);
+        ++done;
+    }
+    char m[96];
+    _snprintf_s(m, sizeof m, _TRUNCATE, "models ahead of time: %u in %d of %u modes", count, done, n);
+    Log(m);
+    return true;
+}
+// Called in every turn of the game, from its own thread
+static void Models() {
+    static bool over = !On('M');
+    static DWORD next = 0;
+    static char names[65536];
+    static uint32_t count = 0;
+    if (over || (int)(GetTickCount() - next) < 0) return;
+    next = GetTickCount() + 500;
+    if (!count) {
+        wchar_t path[1024];
+        DWORD n = GetEnvironmentVariableW(L"FR_MODELS", path, 1024);
+        FILE* f = nullptr;
+        over = true;
+        if (!n || n >= 1024 || _wfopen_s(&f, path, L"rb") || !f) return;
+        size_t size = fread(names, 1, sizeof names - 1, f);
+        fclose(f);
+        size_t to = 0;
+        for (size_t i = 0; i < size && count < MOST_MODELS; ++i) {
+            if (names[i] != '\n') {
+                if (names[i] < 32 || names[i] > 126) return;  // it is not our file
+                names[to++] = names[i];
+            } else if (to && names[to - 1]) {
+                names[to++] = 0;
+                ++count;
+            }
+        }
+        if (!count) return;
+        over = false;
+    }
+    if (Unpacked()) over = AddModels(names, count);
+}
+
 // --- 1. platform API ----------------------------------------------------------------------------
 #define STUB_FREE(fn) \
     int32_t fn(void* c, void* p) { return 0; }
@@ -548,6 +654,7 @@ int32_t UPC_Update(void* c) {
     memcpy(now, g_queue, n * sizeof(Pending));
     ReleaseSRWLockExclusive(&g_lock);
     for (int i = 0; i < n; ++i) now[i].fn(now[i].result, now[i].userData);
+    Models();
     return 0;
 }
 int32_t UPC_EventNextPoll(void* c, void** out) {
