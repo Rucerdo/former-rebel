@@ -340,6 +340,20 @@ run_for(ef, 1, 0.016)
 at = [b for o, b in Q if o == 17 and b[: len(varint(i)) + 2] == varint(i) + b"\2\2"]
 trigger = [b[-1] for o, b in Q if o == 17 and b[: len(varint(i)) + 2] == varint(i) + b"\2\1" and len(b) == len(varint(i)) + 4]
 assert len(at) > 15 and trigger[0] == 2 and [b[-1] for o, b in Q if o == 49][0] == 11, (len(at), trigger)
+# broken: it stops at once, the game draws it, and what is left goes away
+g2, ef2, q2, Q2 = seen((0, 0, 14))
+throw(ef2, "turret", 0, 0, 2)
+run_for(ef2, 3.5, 0.016)
+i2, x = ef2.C[0].i, len(Q2)
+ef2.wears(ef2.C[0], 9999)
+run_for(ef2, 0.1, 0.016)
+L, it = Q2[x:], varint(i2)
+assert not ef2.C and [b[-1] for o, b in L if o == 49] == [2], L  # it lowers its weapon
+assert (17, E.devices.fires(i2, False)) in L  # and lets go of the trigger
+assert any(o == 40 and b.startswith(it) for o, b in L) and i2 not in q2, L
+x = len(Q2)
+run_for(ef2, 0.6, 0.016)
+assert i2 in q2 and not [o for o, _ in Q2[x:] if o in (17, 49)]
 ef.C[0].jammed = T[0] + 9
 run_for(ef, 0.1, 0.016)
 assert [b[-1] for o, b in Q if o == 49][-1] == 2  # without power it lowers its weapon

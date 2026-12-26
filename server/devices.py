@@ -36,6 +36,16 @@ COUNTED = (
     "punch",
     "shuriken",
 )  # the server ends these: the game does not begin to count their recharge
+DIES = {  # script of the game that hides a device as soon as it is broken, and leaves the broken one in its place
+    "turret": "skill_player_skill013_death",
+    "defence": "skill_player_skill017_death",
+    "drone": "skill_player_skill018_death",
+    "landmine": "skill_player_skill019_death",
+    "spider": "skill_ultimate_spiderbot_deathaction",
+    "barrier": "player_skill_magbarrier_deathaction",
+    "remedy": "skill_player_swarm_bc_death",
+    "incendiary": "skill_player_drone_death",
+}
 CATCHES = 47625  # node of the defence that draws the ray to what it stops
 
 

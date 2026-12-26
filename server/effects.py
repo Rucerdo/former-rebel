@@ -1595,6 +1595,18 @@ class Effects:
         c.clock = max(c.__dict__.get("clock", 1) + 1, round((self.watch() - c.t) * 1000) + 2)
         self.send(17, devices.left(c.i, health, c.clock), f"op17 device {c.i} has {health} left")
 
+    def breaks(self, c, t):
+        """it stops at once, and the game draws how it breaks; before its script ends. Returns the seconds until what is left can be taken away"""
+        if c.what in devices.GUN:
+            self.points(c, None, None, False, t)
+        self.left(c, 0)
+        if not self.run or c.__dict__.get("blown"):
+            return 2
+        self.paint.on_device(devices.DIES[c.what], c.i, [], self.whose(c))
+        if c.what == "incendiary" and getattr(c, "broken", False):  # its script only hides it
+            self.paint(DUST, c.pos)
+        return 0.5
+
     def touches(self, u, d, uid, by=None, melee=False, star=False):
         """you hit a device of a rival. 2 = and you break it. by = (weapon, where it hits)"""
         e, c = next(((e, c) for e in self.active for c in e.C if u == (uid.get(c.i) if c.i is not None else self.called(c))), (None, None))
@@ -1695,7 +1707,7 @@ class Effects:
                     c.chasing, c.top = t, c.pos[1] + 1.5
                     self.run and self.values(c, (devices.CHASES, True))
                 if E and (math.dist((E[0].pos[0], E[0].pos[1] + 1.4, E[0].pos[2]), c.pos) < 1.5 or t > c.chasing + 7.5):
-                    outside = True
+                    outside = c.blown = True
                     if self.run:
                         self.paint.on_device("skill_player_skill019_detonate", c.i, [("float3", " ".join(map(skills.number, c.pos)))], self.whose(c))
                     else:
@@ -1800,8 +1812,7 @@ class Effects:
                 self.C.remove(c)
                 c.what == "aegis" and self.ended(c.obj)
                 if c.i is not None and (c.what in BURSTS or getattr(c, "broken", False)):
-                    self.left(c, 0)  # the game plays how it breaks; before its script ends
-                    self.leftovers.append((t + 2, c.i))
+                    self.leftovers.append((t + self.breaks(c, t), c.i))
                     self.after(0.1, lambda c=c: self.cut(c))
                     c.back and self.recharge(c.back, COOLDOWN[DEF[c.back]])
                     continue
