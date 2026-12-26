@@ -61,10 +61,10 @@ def read(path):
         return ""
 
 
-def chosen_map():
+def chosen():
     from server import modes
 
-    return modes.chosen()[1]
+    return modes.chosen()
 
 
 def far(server):
@@ -120,7 +120,7 @@ class Session:
         self.process = None  # run_game.py while there is a match
         self.failures = 0
         self.password = ""
-        self.map = None  # the one the game was opened with, when the match is on this computer
+        self.mode = self.map = None  # the ones the game was opened with, when the match is on this computer
         self.heavy = []
         self.lock = threading.RLock()
         self._reset()
@@ -146,7 +146,7 @@ class Session:
 
     def state(self):
         phase = "inside" if self.inside else "entering" if self.process else "stopped"
-        return dict(phase=phase, text=self.text, percent=self.percent, error=self.error, heavy=self.heavy, map=self.map)
+        return dict(phase=phase, text=self.text, percent=self.percent, error=self.error, heavy=self.heavy, mode=self.mode, map=self.map)
 
     def _environment(self, s, address):
         env = {k: v for k, v in os.environ.items() if k not in ("FR_MODE", "FR_MAP", "FR_MINUTES")}
@@ -183,7 +183,7 @@ class Session:
                 if os.path.exists(old):
                     os.replace(old, old.removesuffix(".log") + ".previous.log")  # that of the match before, to look into what went wrong in it
             self._reset()
-            self.map = None if far(server) else chosen_map()
+            self.mode, self.map = (None, None) if far(server) else chosen()
             self.process = run_game.module("launcher.run_game", log=os.path.basename(RUN_LOG), env=self._environment(s, address))
         self.say(t("progress.starting"), 5)
         self._look_for_heavy()
@@ -256,7 +256,7 @@ class Session:
         from companion.prepare import ask
 
         ask(f"mode {mode} {arena}", patience=2)
-        self.map = arena
+        self.mode, self.map = mode, arena
 
     def stop(self, why=None):
         """closes only the game opened by this launcher; run_game.py then closes the server"""

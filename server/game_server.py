@@ -885,6 +885,8 @@ def _session(conn, log, pu, h, S):
 
     def swap(e):
         """to the other team: appears again at its spawn"""
+        if S.zones.ALONE:
+            return
         h.team = scoreboard.J[h.u]["team"] = e
         scoreboard.send_to(h.u)
         S.share_out()
@@ -1070,7 +1072,7 @@ def _session(conn, log, pu, h, S):
             started = True
             pu.orders.clear()
             pu.send_to(begins=1)  # leftover orders: they would cut the connection (DELTA-04)
-            for o, b, t in start_msgs(S.mode, S.arena, h.team):
+            for o, b, t in start_msgs(S.mode, S.arena, S.scoreboard.side(h.team, h)):
                 if o == 147:
                     b = b[:144] + I_AM + b[144 + 38 :]  # your account identity (entry_messages.json carries a 36-letter one)
                 if o == 26 and not S.n:
@@ -1267,7 +1269,7 @@ def _session(conn, log, pu, h, S):
             if t and death[0]:
                 enqueue(max(time.time(), fallen[0] + 1.2), renew)
         elif m and m[0] == 99:  # the game has finished loading the map
-            for o, b, t in start_msgs(S.mode, S.arena, h.team):
+            for o, b, t in start_msgs(S.mode, S.arena, S.scoreboard.side(h.team, h)):
                 if o not in (26, 147):
                     send(o, b, f"op{o} {t}")
             send(335, modes.op335(S.arena), f"op335 ledges to climb on {S.arena}")

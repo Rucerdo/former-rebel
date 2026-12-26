@@ -129,9 +129,9 @@ function live(place) {
     h('div.middle', {}, h('h1', {}, map().name), h('p', {}, `${modeName()}. ${now}`)),
     h('div.pts', {}, phase ? e.points[1] : 0),
   ]);
-  put($('.sides', place), [people, e.bots, V.who], () => [0, 1].map((team) => side(team, people, e.bots || [])));
+  put($('.sides', place), [people, e.bots, V.who, e.alone], () => [0, 1].map((team) => side(team, people, e.bots || [])));
   const who = chosen && [chosen.u, chosen.title, chosen.team, chosen.inside];
-  put($('.controls', place), [who, people.length, S.settings, e.stage, S.addresses, e.master], () => [
+  put($('.controls', place), [who, people.length, S.settings, current().mode, e.stage, S.addresses, e.master], () => [
     chosen ? playerControls(chosen) : howToJoin(),
     matchControls(people),
     h('div.box', {}, h('h3', {}, t('host.bots')), bots()),
@@ -154,7 +154,7 @@ function side(team, people, everyBot) {
   return h(
     'div.side' + (team ? '.red' : ''),
     {},
-    h('header', {}, t(team ? 'host.red_team' : 'host.blue_team'), h('span', {}, counts)),
+    h('header', {}, t(S.live.alone ? (team ? 'host.bots' : 'mode.freeforall') : team ? 'host.red_team' : 'host.blue_team'), h('span', {}, counts)),
     h('div.who.title', {}, titles),
     h(
       'div.scroll',
@@ -185,7 +185,7 @@ function playerControls(p) {
     'div.box',
     {},
     h('h2', {}, name),
-    h('button.secondary', { disabled: !p.inside, onclick: move }, t(p.team ? 'host.move_to_blue' : 'host.move_to_red')),
+    !S.live.alone && h('button.secondary', { disabled: !p.inside, onclick: move }, t(p.team ? 'host.move_to_blue' : 'host.move_to_red')),
     h('button.secondary', { onclick: () => notice(p.u, t('host.notice_to', { name })) }, t('host.send_notice')),
     h('button.secondary.danger', { onclick: expel }, t('host.expel')),
     h('button.secondary.danger', { onclick: ban }, t('host.ban')),
@@ -235,7 +235,9 @@ function bots() {
   const blue = counter(a.allies, 0, 5, (allies) => set({ allies }), { show: (v) => v + 1 });
   const red = counter(a.rivals, 0, 6, (rivals) => set({ rivals }), { show: (v) => v || t('host.no_bots') });
   const level = ui.difficulty(a.level, (v) => set({ level: v }));
-  return [field(t('host.blue_size'), blue), field(t('host.red_size'), red), field(t('options.difficulty'), level)];
+  const teams = [field(t('host.blue_size'), blue), field(t('host.red_size'), red)];
+  const alone = S.modes.find((m) => m.id === current().mode)?.alone;
+  return [alone ? ui.everybody(a, set) : teams, field(t('options.difficulty'), level)];
 }
 
 // ---------- maps
@@ -311,7 +313,7 @@ function settings(place) {
   const teams = ['share_out', 'together'].map((key) => [key, t('host.teams.' + key)]);
   const masterAddress = () => (a.listen === S.only_here ? '127.0.0.1' : a.listen === EVERYBODY ? S.addresses[0] : a.listen);
 
-  put($('.p-settings', place), [a, off, S.addresses, S.master], () => [
+  put($('.p-settings', place), [a, off, S.addresses, S.master, current().mode], () => [
     h(
       'div.box',
       {},

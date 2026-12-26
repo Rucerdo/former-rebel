@@ -275,12 +275,13 @@ class Effects:
         self.ability_id = {}
         self.before = {}  # effect -> definition, for the icon of the kill
         self.active = [self]
-        self.own_team = getattr(player, "team", 0)
         self.u = getattr(player, "u", SELF)  # group = those of all the players (room.py joins them: one per player and another for the bots)
         if rv:
             rv.cover, rv.hidden = self.cover, lambda bot, u: self.hidden(bot)
             rv.grenade, rv.drop, rv.able = self.roll, self.drop, self.bot_uses
             rv.devices = self.to_break
+
+    own_team = property(lambda s: getattr(s.me, "team", 0))  # it changes when they are moved to the other team
 
     # --- what the bots ask
     def side(self, c):

@@ -125,7 +125,7 @@ def status(d):
         return r
     with S.k:
         P = S.pvp
-        r.update(mode=S.mode, arena=S.arena, stage=P.stage, points=list(P.points), limit=P.limit, failures=S.failures)
+        r.update(mode=S.mode, arena=S.arena, stage=P.stage, points=list(P.seen()), alone=S.zones.ALONE, limit=P.limit, failures=S.failures)
         if P.stage is not None and (P.held is not None or P.until < 1e18):
             r["remains"] = max(0, int(P.until - time.time() if P.held is None else P.held))
         for h in S.J:
@@ -135,7 +135,7 @@ def status(d):
                     u=h.u,
                     title=h.title,
                     ip=getattr(h, "ip", ""),
-                    team=h.team,
+                    team=0 if S.zones.ALONE else h.team,  # each one on their own: people on one side and bots on the other
                     inside=h.inside,
                     health=h.health if h.inside else 0,
                     since=int(time.time() - getattr(h, "arrives", time.time())),
@@ -145,7 +145,9 @@ def status(d):
             )
         for b in S.rv.L:
             f = S.scoreboard.J.get(b.u, {})
-            r["bots"].append(dict(title=getattr(b, "title", "…"), team=b.team, **{k: f.get(k, 0) for k in ("points", "kills", "deaths")}))
+            r["bots"].append(
+                dict(title=getattr(b, "title", "…"), team=1 if S.zones.ALONE else b.team, **{k: f.get(k, 0) for k in ("points", "kills", "deaths")})
+            )
     return r
 
 

@@ -5,7 +5,7 @@ import types
 
 from server import kill_modes, modes
 from server.announcer import POINTS
-from server.match_state import IN_GAME, Match
+from server.match_state import ENDED, IN_GAME, Match
 from tests.bot_match import Sender, T, clock, match, run
 from tests.bot_match import valid as reads
 
@@ -13,7 +13,7 @@ valid = lambda s: reads(s, (25, 33, 401, 469, 489))
 
 # who can play them
 for name, m in modes.MAPS.items():
-    assert modes.fits("deathmatch", name) == modes.fits("hotshot", name) == (not m["phases"]), name
+    assert modes.fits("deathmatch", name) == modes.fits("freeforall", name) == modes.fits("hotshot", name) == (not m["phases"]), name
     assert m["phases"] or len(m["returns"]["domination"]) > 5, name
 
 # Team Deathmatch: the points are the kills, there is nothing to take and the bots look for each other
@@ -25,6 +25,19 @@ assert p.points == [kills[0], kills[1]] and min(p.points) > 3, (p.points, kills)
 assert [op for op, _, _ in z.objects()] == [470]  # no zone and no piece
 valid(s)
 print("team deathmatch", p.points)
+
+# Free For All: all of them bring down and are brought down, and it ends when one gets to the limit
+s, p, z, g, board = match("freeforall", 3, 3)
+assert len({b.team for b in g.L}) == 6 and not p.kills and p.limit == 30
+p.limit = 8
+run(p, z, g, 600, until=lambda: p.stage == ENDED)
+kills = sorted((j["kills"] for j in board.J.values()), reverse=True)
+assert p.stage == ENDED and kills[0] == 8 and p.seen() == kills[:2] and sum(k > 0 for k in kills) > 3, kills
+assert sum(kills) == sum(j["deaths"] for j in board.J.values())
+best = max(board.J.values(), key=lambda j: j["kills"])
+assert p.winner() == best["team"]
+reads(s, (33, 34, 35, 278, 285))
+print("free for all", kills)
 
 # Hot Shot: a kill gives nothing by itself, only what is picked up
 s, p, z, g, board = match("hotshot", 4, 4)

@@ -38,7 +38,7 @@ Without a file it uses `state/server.json`, created the first time:
 |---|---|
 | `title`, `password` | Name and password (empty: none) |
 | `listen` | Address it listens on: `127.0.0.2` only this computer, `0.0.0.0` the whole network |
-| `mode`, `arena` | `domination`, `occupy`, `zonecontrol`, `escort`, `tilt`, `deathmatch`, `hotshot`, `flags`, `bomb` or `elimination`; the short name of the map (below) |
+| `mode`, `arena` | `domination`, `occupy`, `zonecontrol`, `escort`, `tilt`, `deathmatch`, `freeforall`, `hotshot`, `flags`, `bomb` or `elimination`; the short name of the map (below) |
 | `rotation` | `[["domination", "zoo"], …]`; empty repeats the same map |
 | `minutes`, `limit`, `warmup` | Duration and points (`null`: those of the mode); seconds of warm-up |
 | `seats`, `teams` | Players at once (up to 12); `share_out` or `together` against the bots |

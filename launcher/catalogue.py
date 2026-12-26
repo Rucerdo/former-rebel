@@ -130,8 +130,9 @@ def maps():
 
 
 def play_modes():
-    """their names and explanations are texts of the window: mode.ID and mode.ID.about"""
-    return [dict(id=k, limit=v[3], minutes=v[4]) for k, v in modes.MODES.items()]
+    """their names and explanations are texts of the window: mode.ID and mode.ID.about. alone = without teams: going to one of these, or leaving it, opens the game
+    again"""
+    return [dict(id=k, limit=v[3], minutes=v[4], alone=v[2].ALONE) for k, v in modes.MODES.items()]
 
 
 def everything(has_picture=lambda picture: True):

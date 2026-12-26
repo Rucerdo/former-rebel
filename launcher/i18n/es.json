@@ -77,6 +77,8 @@
   "mode.zonecontrol.about": "Un bando ataca cinco zonas en orden; el otro las defiende.",
   "mode.deathmatch": "Duelo por equipos",
   "mode.deathmatch.about": "Sin zonas: cada rival abatido es un punto.",
+  "mode.freeforall": "Todos contra todos",
+  "mode.freeforall.about": "Cada uno por su cuenta, sin equipos: cada rival abatido es un punto, y todos son rivales.",
   "mode.hotshot": "Hot Shot",
   "mode.hotshot.about": "Quien cae deja una recompensa en el suelo. Solo cuentan las que recoges, y quien junta tres seguidas pasa a ser el Hot Shot.",
   "mode.escort": "Escolta",

@@ -9,7 +9,7 @@ import paths
 from server import tables
 from server.capture import NOBODY, Capture
 from server.flags import Flags
-from server.kill_modes import Deathmatch, HotShot
+from server.kill_modes import Deathmatch, FreeForAll, HotShot
 from server.match_state import IN_GAME, op487, varint, zz
 from server.rounds import Bomb, Elimination
 from server.vehicle import Escort, Tilt
@@ -109,6 +109,7 @@ MODES = {
     "occupy": ("Occupy", "32D246155B16ED5F0000E1F253397A48", Occupy, 250, 5),
     "zonecontrol": ("Zone Control", "4EF8D9875F2891120002D553BFFEDF15", Control, 500, 3),
     "deathmatch": ("Team Deathmatch", "4EF8D9875D1CDE0F00032C3AEB9794A9", Deathmatch, 100, 10),
+    "freeforall": ("Free For All", "4EF8D9875D1CDE0F00032C3AEB9794A9", FreeForAll, 30, 10),  # for the game, it is a Team Deathmatch
     "hotshot": ("Hot Shot", "7720D958630506B0000A4A30569EEE87", HotShot, 125, 10),
     "elimination": ("Team Elimination", "D78CAF685A53A145000011F85E72783F", Elimination, 4, 1.5),
     "bomb": ("Bomb!", "7720D9586455AB3200030345C139D9C6", Bomb, 6, 2),
@@ -136,6 +137,11 @@ def surprise(mode, arena):
 def same_world(a, b):
     """the game only loads another world when it joins a match"""
     return MAPS[a]["world"] == MAPS[b]["world"]
+
+
+def alone(mode):
+    """whether everybody plays on their own"""
+    return MODES[mode][2].ALONE
 
 
 def chosen():
@@ -200,6 +206,7 @@ ICON = {
     "occupy": 2171751626,
     "zonecontrol": 3327647141,
     "deathmatch": -654991376,
+    "freeforall": -654991376,
     "hotshot": 1892785747,
     "elimination": -951374393,
     "bomb": 1654344807,
@@ -212,6 +219,7 @@ KIND = {
     "occupy": 5,
     "zonecontrol": 18,
     "deathmatch": 0,
+    "freeforall": 0,
     "hotshot": 36,
     "elimination": 1,
     "bomb": 41,

@@ -7,7 +7,7 @@ import random
 import struct
 
 from server.announcer import BOUNTY
-from server.capture import Capture, op43_props, op401_props
+from server.capture import SAFE, Capture, op43_props, op401_props
 from server.devices import op25
 from server.match_state import IN_GAME
 from server.scoreboard import stop, uid_bytes, varint, zz
@@ -58,6 +58,24 @@ class Deathmatch(Capture):
                 if u in who:
                     self.marks = t + 3
                     self.paint(MARK, p, self.index(u, None), hidden=u)
+
+
+class FreeForAll(Deathmatch):
+    """Everybody against everybody. The game only knows two teams, so each one is told that they are alone in theirs and all the rest are in the other;
+    the score is their kills against those of the best of the others"""
+
+    ALONE = True
+    KILLS = False  # they are counted one by one (match_state.py)
+
+    def spawn_point(self, team=0, order=None):
+        """as far as possible from everybody, and not where somebody has just appeared"""
+        points = self.returns or [p for side in ("attack", "defence") for phase in self.arena[side] for p in phase]
+        t = self.watch()
+        others = [p for _, e, p in self.living() if e != team and p] + [points[k] for k, at in self.used.items() if t - at < 4 and k < len(points)]
+        worth = lambda k: min([SAFE, *(math.dist(points[k][:3], q[:3]) for q in others)]) + random.uniform(0, 8)
+        k = max(range(len(points)), key=worth)
+        self.used[k] = t
+        return points[k]
 
 
 class HotShot(Deathmatch):

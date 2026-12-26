@@ -77,6 +77,8 @@
   "mode.zonecontrol.about": "Una squadra attacca cinque zone in ordine; l'altra le difende.",
   "mode.deathmatch": "Deathmatch a squadre",
   "mode.deathmatch.about": "Niente zone: ogni rivale abbattuto vale un punto.",
+  "mode.freeforall": "Tutti contro tutti",
+  "mode.freeforall.about": "Ognuno per sé, senza squadre: ogni rivale abbattuto vale un punto, e sono tutti rivali.",
   "mode.hotshot": "Hot Shot",
   "mode.hotshot.about": "Chi cade lascia una taglia a terra. Contano solo quelle raccolte, e chi ne prende tre di fila diventa l'Hot Shot.",
   "mode.escort": "Scorta",

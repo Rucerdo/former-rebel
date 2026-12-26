@@ -15,6 +15,7 @@ NAMES = {
     "occupy": "GameMode_101",
     "zonecontrol": "Control2",
     "deathmatch": "TeamDeathmatch",
+    "freeforall": "TeamDeathmatch",
     "hotshot": "GameMode_012",
     "bomb": "GameMode_017",
     "flags": "GameMode_006",

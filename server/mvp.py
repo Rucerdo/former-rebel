@@ -84,7 +84,7 @@ class Show:
         spot = lambda q: nearest(stages, q and q.pos())
         place = lambda q: ([spot(q)[0], spot(q)[1] + ABOVE, spot(q)[2]], math.radians(spot(q)[3]))
         no = random.randrange(1000, 30000)
-        body = lambda q: op32(*place(q), i, no, 100, x.team, int(e["faction"]), i + 1, i + 2, i + 3, account, x.title)
+        body = lambda q: op32(*place(q), i, no, 100, S.scoreboard.side(x.team, q), int(e["faction"]), i + 1, i + 2, i + 3, account, x.title)
         stop(send, 32, body, f"op32 the best: {x.title}")
         j = S.n
         send(26, op26([equipment.clothes(e), UID % random.randrange(1 << 40, 1 << 48)]), "op26 clothes of the best")

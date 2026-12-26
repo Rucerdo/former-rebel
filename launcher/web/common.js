@@ -143,6 +143,17 @@ export const counter = (value, least, most, change, { off, show = (v) => v } = {
     h('output', {}, show(value)),
     h('button', { 'aria-label': t('ui.more'), disabled: off || value >= most, onclick: () => change(value + 1) }, '+'),
   );
+/** How many rivals where there are no teams: the places of both, together */
+export const everybody = ({ allies, rivals }, set, off) => {
+  const total = allies + rivals;
+  const more = () => (rivals < 6 ? { rivals: rivals + 1 } : { allies: allies + 1 });
+  const less = () => (allies ? { allies: allies - 1 } : { rivals: rivals - 1 });
+  return field(
+    t('options.rivals'),
+    counter(total, 0, 11, (n) => set(n > total ? more() : less()), { off, show: (v) => v || t('options.none') }),
+    'wide',
+  );
+};
 export const select = (options, value, change, { off, label } = {}) =>
   h(
     'select',

@@ -77,6 +77,8 @@
   "mode.zonecontrol.about": "Un camp attaque cinq zones dans l'ordre ; l'autre les défend.",
   "mode.deathmatch": "Match à mort par équipe",
   "mode.deathmatch.about": "Pas de zones : chaque rival abattu vaut un point.",
+  "mode.freeforall": "Chacun pour soi",
+  "mode.freeforall.about": "Chacun pour soi, sans équipes : chaque rival abattu vaut un point, et tous sont des rivaux.",
   "mode.hotshot": "Hot Shot",
   "mode.hotshot.about": "Ceux qui tombent laissent une prime au sol. Seules celles que vous ramassez comptent, et qui en réunit trois de suite devient le Hot Shot.",
   "mode.escort": "Escorte",

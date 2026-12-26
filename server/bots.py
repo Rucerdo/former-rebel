@@ -7,6 +7,7 @@ They move on the original meshes of the game (navigation.py): they respect walls
 How the body moves is in bot_moves.py; how it shoots, in bot_aim.py; what it is like, in bot_mind.py.
 """
 
+import itertools
 import math
 import os
 import queue
@@ -386,7 +387,20 @@ class Bot:
         place = lambda op, b, t: (self.red.append((op, b)), g.send(op, b, t))  # net = for whoever arrives later (room.py)
         place(
             32,
-            op32(pos, yaw, i, random.randrange(1000, 30000), 100, self.team, self.who, i + 1, i + 2, i + 3, self.account, self.title),
+            op32(
+                pos,
+                yaw,
+                i,
+                random.randrange(1000, 30000),
+                100,
+                g.scoreboard.side(self.team) if g.scoreboard else self.team,
+                self.who,
+                i + 1,
+                i + 2,
+                i + 3,
+                self.account,
+                self.title,
+            ),
             f"op32 {what} at {[round(v, 1) for v in pos]}",
         )
         self.placed = True
@@ -900,7 +914,11 @@ class Bots:
         self.send, self.uid_table, self.pvp = send, uid_table, pvp
         self.kind = {1: rival_factor, 0: ally_factor}
         self.minimap = None  # the room puts it
+        self.sides = itertools.count(2)  # where everybody plays on their own, the team of each one
         self.L = [Bot(self, 1, rival_factor, i) for i in range(rivals)] + [Bot(self, 0, ally_factor, i) for i in range(allies)]
+        if zones.ALONE:
+            for b in self.L:
+                b.team = next(self.sides)
         self.waiting = []
         self.answers = []  # emojis of those who have died: (when, who, which)
         self.t = 0
@@ -938,8 +956,9 @@ class Bots:
 
     def adjust(self, n0, n1):
         """how many bots in each team: they leave their place to the players who come in and take it back when they go"""
-        for e, n in ((0, n0), (1, n1)):
-            L = [b for b in self.L if b.team == e]
+        alone = self.zones.ALONE
+        for e, n in ((1, n0 + n1),) if alone else ((0, n0), (1, n1)):
+            L = [b for b in self.L if alone or b.team == e]
             for b in L[max(0, n) :]:
                 b.take_off()
                 self.L.remove(b)
@@ -947,7 +966,7 @@ class Bots:
                 if self.scoreboard and b.u:
                     self.scoreboard.outside(b.u)
             for k in range(len(L), n):
-                b = Bot(self, e, self.kind[e], k)
+                b = Bot(self, next(self.sides) if alone else e, self.kind[e], k)
                 self.L.append(b)
                 self.t and self.waiting.append(b)
 
@@ -1109,6 +1128,7 @@ class Bots:
                 if h and h.ultra:
                     h.ultra.add("DamageAssist")
                 F.add_up(u, assists=1, points=h.announcer.grant(ASSIST, title) if h and h.announcer else 50)
+            self.zones.ALONE and self.pvp.counts()
         if v:
             v.touched = {}
         emoji = x and F and bot_mind.answer(bool(k) and k.is_mine[1])
@@ -1171,8 +1191,8 @@ class Bots:
         a = x or v
         if a is None:
             return None
-        if a.team == k.team:
-            return True  # no friendly fire
+        if a.team == k.team or self.zones.ALONE and self.pvp.stage != IN_GAME:
+            return True  # no friendly fire, nor without doors before it begins
         if x:
             if x.blow(d, None if burn else k.pos(), k.u):
                 self.note_down(k.u, x.u, x)

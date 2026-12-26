@@ -12,7 +12,7 @@ session.RUN_LOG, session.HELPER_LOG, session.SERVER_LOG, session.SETTINGS_FILE =
 session.driver_failed = lambda: False
 session.heavy_programs = lambda: []
 session.busy_ports = lambda server_is_far: []
-session.chosen_map = lambda: MAP[0]
+session.chosen = lambda: ("domination", MAP[0])
 session.paths.program = lambda folder=None: "game.exe"
 MAP = ["midway"]
 opened, closed = [], []

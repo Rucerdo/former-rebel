@@ -17,7 +17,7 @@ nav = mesh_nav("echelon")
 S = []
 now = [time.time()]
 bots.time = types.SimpleNamespace(time=lambda: now[0])  # a clock of its own: it does not have to wait
-Z = types.SimpleNamespace(Z=[], ONE_LIFE=False, RESPAWN=5, falls=lambda *a: None, wants=lambda *a: None, spawn_point=lambda *a: (0, 0, 0, 0))
+Z = types.SimpleNamespace(ALONE=False, Z=[], ONE_LIFE=False, RESPAWN=5, falls=lambda *a: None, wants=lambda *a: None, spawn_point=lambda *a: (0, 0, 0, 0))
 n = [500]
 
 

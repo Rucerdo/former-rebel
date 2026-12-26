@@ -149,6 +149,7 @@ class Match:
         self.show = None  # mvp.py: the scene of the best player
         self.goes_on = None  # goes_on() -> True if it has already started something else (map rotation)
         self.names = None  # names() -> index of NAMED in the table
+        self.board = None  # where everybody plays on their own, the scoreboard: what counts is the kills of each one
         self.order = None  # order() -> [[sheets of team 0, the best first], [team 1]] for the final summary
 
     def place(self, stage, lasts):
@@ -166,7 +167,7 @@ class Match:
         self.tell_rounds(self.lasts)
         self.send(278, op278([]), "op278 without winner")
         self.send(277, zz(self.limit), f"op277 limit {self.limit}")
-        self.send(33, op33(self.points), "op33 0-0")
+        self.tells_points()
         self.send(282, b"\1", "op282 visible clock")
         if self.warmup:
             self.start_up(PREPARES, self.warmup)
@@ -188,7 +189,7 @@ class Match:
         self.tell_rounds(self.lasts if self.stage in (PREPARES, IN_GAME) else None)
         self.send(278, op278([]), None)
         self.send(277, zz(self.limit), None)
-        self.send(33, op33(self.points), None)
+        self.tells_points()
         self.send(282, b"\1", None)
         self.send(273, op273(q), None)
         self.send(272, op272(stage, q, pause=True), None)
@@ -204,9 +205,31 @@ class Match:
         if self.stage != IN_GAME or n == self.points[team]:
             return
         self.points[team] = n
-        self.send(33, op33(self.points), f"op33 {self.points[0]}-{self.points[1]}")
+        self.tells_points()
         if self.limit and self.points[team] >= self.limit or self.round and team == self.mode.attacker and self.points[team] > self.points[1 - team]:
             self.finish()
+
+    def seen(self, q=None):
+        """the score, as that player sees it: of the two teams or, where everybody plays on their own, theirs and that of the best of the others"""
+        if not self.board:
+            return self.points
+        kills = {j["team"]: j["kills"] for j in self.board.J.values()}
+        own = kills.pop(q.team, 0) if q else None
+        L = sorted(kills.values(), reverse=True) + [0, 0]
+        return L[:2] if q is None else [own, L[0]]
+
+    def tells_points(self):
+        from server.scoreboard import stop  # scoreboard does not depend on match_state, but this way the module can be used on its own
+
+        a, b = self.seen()
+        stop(self.send, 33, lambda q: op33(self.seen(q)), f"op33 {a}-{b}")
+
+    def counts(self):
+        """somebody has brought down somebody, where everybody plays on their own"""
+        if self.board and self.stage == IN_GAME:
+            self.tells_points()
+            if self.limit and self.seen()[0] >= self.limit:
+                self.finish()
 
     def reach(self, team, n):
         """that team has n points in all"""
@@ -284,7 +307,7 @@ class Match:
             return
         if team is not None:
             self.points[team] += 1
-            self.send(33, op33(self.points), f"op33 {self.points[0]}-{self.points[1]}")
+            self.tells_points()
         self.done.append((self.lasts, self.watch() - self.began, team, list(self.points)))
         self.tell_rounds()
         nobody = sum(r[2] is None for r in self.done)
@@ -302,7 +325,9 @@ class Match:
 
     def winner(self):
         """team that wins, or None. With everything taken by both, whoever was quicker: the second, or it would not have had time"""
-        a, b = self.points
+        a, b = self.seen()
+        if self.board:
+            return None if a == b else max(self.board.J.values(), key=lambda j: j["kills"])["team"]
         if a == b:
             return self.mode.attacker if self.round and self.limit and a >= self.limit else None
         return 0 if a > b else 1
@@ -316,20 +341,21 @@ class Match:
         self.ends()
 
     def ends(self):
+        from server.scoreboard import stop
+
         w = self.winner()
         g = [] if w is None else [w]
         if self.order:
-            from server.scoreboard import stop  # scoreboard does not depend on match_state, but this way the module can be used on its own
-
-            w = g[0] if g else 12
-            e = lambda q: q.team if q else self.mine
-            best = [j for j in sum(self.order(None), []) if not g or j["team"] == w]
+            side = self.board.side if self.board else lambda team, q: team
+            e = lambda q: side(q.team, q) if q else self.mine
+            wins = lambda q: side(w, q) if g else 12
+            best = [j for j in (self.board.best() if self.board else sum(self.order(None), [])) if not g or j["team"] == w]
             best = max(best, key=lambda j: j["points"], default=None)  # of those who win; if nobody does, of everybody
             named = self.names() if self.names else 0
-            row = lambda q: op285(w, best["team"] if best else e(q), e(q), self.order(q), named)
+            row = lambda q: op285(wins(q), side(best["team"], q) if best else e(q), e(q), self.order(q), named)
             stop(self.send, 285, row, f"op285 summary: winner {w}, the best {best and best['title']}")
             self.show and best and self.show.choose(best["u"])
-        self.send(278, op278(g), f"op278 winner {g}")
+        stop(self.send, 278, lambda q: op278([self.board.side(x, q) for x in g] if self.board else g), f"op278 winner {g}")
         self.place(ENDED, 7)
 
     def manual(self, op, b):

@@ -77,6 +77,8 @@
   "mode.zonecontrol.about": "One side attacks five zones in order; the other defends them.",
   "mode.deathmatch": "Team Deathmatch",
   "mode.deathmatch.about": "No zones: every rival brought down is a point.",
+  "mode.freeforall": "Free For All",
+  "mode.freeforall.about": "Everybody for themselves, without teams: every rival brought down is a point, and all of them are rivals.",
   "mode.hotshot": "Hot Shot",
   "mode.hotshot.about": "Those who fall leave a bounty on the ground. Only the ones you pick up count, and whoever gathers three in a row becomes the Hot Shot.",
   "mode.escort": "Escort",

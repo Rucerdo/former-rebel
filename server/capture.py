@@ -161,6 +161,7 @@ class Capture:
     OVERTIME = None  # seconds of the bar that empties when the time is over and nobody is at it; 0, ends at once; None, there is no overtime
     attacker = 0
     pressed = -math.inf  # last time somebody was at it
+    ALONE = False  # everybody against everybody: each one is a team of their own
     ONE_LIFE = False  # nobody returns until the next round, and each round is worth one point
     DRAWS = 3  # rounds without a winner that end the match, in those modes
     BETWEEN = BETWEEN

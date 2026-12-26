@@ -112,6 +112,7 @@ class Scoreboard:
         self.send, self.uid_table = send, uid_table
         self.J = {}
         self.careers = Careers()
+        self.alone = False  # everybody against everybody: each one has a team of their own
         self.last = {}  # {who died: index of that kill}, until they answer with an emoji
         self.another = []  # table() = op26 entries already sent
 
@@ -134,14 +135,18 @@ class Scoreboard:
         stop(
             self.send,
             35,
-            lambda q: op35(v(q)["i"], j["team"], v(q)["ident"], j["stage"], j["assists"], E),
+            lambda q: op35(v(q)["i"], v(q)["team"], v(q)["ident"], j["stage"], j["assists"], E),
             f"op35 {j['title']}, team {j['team']}, state {j['stage']}, {[v for _, v in E]}",
         )
         stop(self.send, 13, lambda q: op13(v(q)["i"], j["points"]), f"op13 {j['title']}: {j['points']} points")
 
+    def side(self, team, q=None):
+        """that team, as the game of player q has to know it: it only understands 0 and 1"""
+        return team if not self.alone else 0 if q and q.team == team else 1
+
     def sees(self, uid, q):
         """the sheet as player q (Human) sees it: their own always has index 2 and their own account"""
-        j = self.J[uid]
+        j = self.J[uid] | dict(team=self.side(self.J[uid]["team"], q))
         return j | dict(i=2, ident=I_AM) if q and q.u == uid else j
 
     def outside(self, uid):
@@ -149,7 +154,7 @@ class Scoreboard:
         j = self.J.pop(uid, None)
         self.careers.of.pop(uid, None)
         if j:
-            self.send(35, op35(j["i"], j["team"], j["ident"], outside=True), f"op35 {j['title']} leaves")
+            self.send(35, op35(j["i"], self.side(j["team"]), j["ident"], outside=True), f"op35 {j['title']} leaves")
 
     def stage(self, uid, e):
         if uid in self.J and self.J[uid]["stage"] != e:
@@ -195,7 +200,8 @@ class Scoreboard:
 
     def order(self, q=None):
         """the sheets of each team, as that player sees them, the best first"""
-        return [[j | self.sees(j["u"], q) for j in self.best() if j["team"] == e] for e in (0, 1)]
+        L = [j | self.sees(j["u"], q) for j in self.best()]
+        return [[j for j in L if j["team"] == e] for e in (0, 1)]
 
     def best(self):
         return [j | {"u": u} for u, j in sorted(self.J.items(), key=lambda x: (-x[1]["points"], -x[1]["kills"], x[1]["deaths"]))]
