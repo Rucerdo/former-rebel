@@ -14,14 +14,16 @@ os.environ.update(
     FR_MODE="gungame",
     FR_MAP="attica",
 )
+from companion.helper import OWN_MODES
 from server import game_server as G
-from server import own_modes, room
+from server import modes, own_modes, room
 from server.match_state import ENDED, IN_GAME
 from server.equipment import uid_wire
 from server.own_modes import EMPTY, LADDER
 from server.proxy import rd_varint
 from tests.pretend_player import misread, put_in, sides, wait
 
+assert set(OWN_MODES) == {k for k, m in modes.MODES.items() if m[2].RULES}
 own_modes.CHOSEN = 1e9  # here the test chooses who is infected
 
 

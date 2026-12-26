@@ -36,7 +36,8 @@ Guides: [playing](docs/PLAYING.md) · [hosting a server](docs/HOSTING.md) · [ho
 
 ## What works
 
-- Thirteen modes (Domination, Occupy, Zone Control, Team Deathmatch, Free For All, Hot Shot, Escort, Tilt, Team Elimination, Bomb, Capture the Flag, and two of our own: Gun Game and Infected) on 32 maps, up to 12 players, with bots that fill the gaps.
+- Ten modes of the game (Domination, Occupy, Zone Control, Team Deathmatch, Hot Shot, Escort, Tilt, Team Elimination, Bomb, Capture the Flag) on 32 maps, up to 12 players, with bots that fill the gaps.
+- **Alpha:** three modes made by this project, which the original game does not have: Free For All, Gun Game and Infected. They are still being tried out.
 - The 37 weapons with their attachments and skins, nine factions with their characters, outfits, abilities, ultras and passives.
 - The original menus for changing loadout and faction between lives, scoreboard, score notices, medals, the scene of the best player and end screens.
 - Windows in English, Spanish, French, German, Italian and Brazilian Portuguese.

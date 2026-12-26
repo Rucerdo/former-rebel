@@ -138,10 +138,13 @@ time.sleep(1.5)
 print("turret from Bert to Ann", v, A.health)
 assert A.health == v and A.faction == 2, "devices do not see the Wolves"
 A.faction = 8
-time.sleep(1.5)
+until, least = time.time() + 6, v
+while least == v and time.time() < until:  # it takes its time to aim, and meanwhile they may heal
+    time.sleep(0.01)
+    least = min(least, A.health)
 A.faction = 2
-print("and without the passive of the Wolves", v, A.health)
-assert A.health < v
+print("and without the passive of the Wolves", v, least)
+assert least < v
 # the emulator reads everything
 for q, c in (("Ann", a), ("Bert", b)):
     bad, n, size = misread(c)

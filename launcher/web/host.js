@@ -271,8 +271,9 @@ function maps(place) {
     );
   put($('.left', place), [c.mode, c.arena, S.open, a.minutes, a.warmup], () => [
     h('h2', {}, t('host.mode')),
-    h('div.modes', {}, S.modes.map(mode)),
+    ui.modeList(S.modes, mode),
     h('p', {}, t(`mode.${c.mode}.about`)),
+    S.modes.find((m) => m.id === c.mode)?.rules && h('p.own-mode', {}, ui.alpha(), t('mode.own_about')),
     h(
       'div.box.options',
       {},
@@ -290,7 +291,7 @@ function maps(place) {
       'div.turn',
       { on: isCurrent(x) },
       photo(picture(x[1]), 200),
-      h('div', {}, h('b', {}, map(x[1]).name), h('span', {}, modeName(x[0]))),
+      h('div', {}, h('b', {}, map(x[1]).name), h('span', {}, modeName(x[0]), S.modes.find((m) => m.id === x[0])?.rules && ` (${t('mode.alpha')})`)),
       h('button', { 'aria-label': t('host.take_out'), onclick: rotate(rotation.filter((_, j) => j !== i)) }, '×'),
     );
   put($('.right', place), [rotation, c.mode, c.arena, S.pictures], () => [

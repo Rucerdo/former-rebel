@@ -221,7 +221,11 @@ function play(place) {
   put($('.headline', place), [S.map, dice, S.mode, online, settings.server], () =>
     online
       ? [h('h1', {}, t('play.online')), h('p', {}, someoneElses() ? t('play.will_join', { server: settings.server }) : t('play.how_to_join'))]
-      : [h('h1', {}, mapName()), h('p', {}, `${modeName()}. ${t(`mode.${S.mode}.about`)}`)],
+      : [
+          h('h1', {}, mapName()),
+          h('p', {}, `${modeName()}. ${t(`mode.${S.mode}.about`)}`),
+          rules(S.mode) && h('p.own-mode', {}, ui.alpha(), t('mode.own_about')),
+        ],
   );
   const card = (m) =>
     h('button.card', { ...pressed(!dice && m.id === S.map), onclick: () => ask('map', { map: m.id }) }, photo(m.picture, 600), h('b', {}, m.name));
@@ -270,7 +274,7 @@ function matchOptions(settings, set, off) {
       h('small', {}, t('unit.minutes', { n: m.minutes })),
     );
   return [
-    h('div.box.modes', {}, C.modes.map(mode)),
+    h('div.box', {}, ui.modeList(C.modes, mode)),
     h(
       'div.box.options',
       {},
@@ -326,7 +330,8 @@ function serverPicker(settings, set, off) {
   };
   const row = (server) => {
     const arena = C.maps.find((m) => m.id === server.arena);
-    const mode = ui.has('mode.' + server.mode) ? modeName(server.mode) : server.mode;
+    const known = ui.has('mode.' + server.mode) ? modeName(server.mode) : server.mode;
+    const mode = known + (rules(server.mode) ? ` (${t('mode.alpha')})` : '');
     const about = t('play.mode_on_map', { mode, map: arena?.name || server.arena });
     return h(
       'button.row',

@@ -743,6 +743,28 @@ input:disabled {
   font: 600 12px var(--digits);
   color: var(--dim);
 }
+.own-modes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 6px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.alpha {
+  flex: none;
+  padding: 1px 8px;
+  font: 700 12px/1.5 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #0b0d12;
+  background: #ff9d3c;
+}
+.own-mode {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
 .p-play .modes button {
   padding: 7px 10px;
 }

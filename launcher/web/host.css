@@ -334,3 +334,30 @@ button.who.on {
   color: #d5dce7;
   text-shadow: 0 1px 4px #000;
 }
+.p-maps .left {
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 10px;
+  margin-right: -10px;
+}
+.p-maps .left > * {
+  flex: none;
+}
+.p-maps .own-modes {
+  margin: 6px 0 0;
+}
+.p-maps .modes button {
+  padding: 3px 10px;
+}
+.p-maps .modes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 1360px) {
+  .p-maps .modes button {
+    padding: 3px 4px 3px 7px;
+  }
+  .p-maps .modes b {
+    font-size: 13px;
+  }
+}

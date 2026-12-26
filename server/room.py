@@ -517,6 +517,8 @@ class Room:
             self.share_out()
             if first:
                 self.rv.create(BOTS_DELAY)
+            if self.zones.RULES:
+                h.pu.send_to(own_mode=self.mode)
             if self.zones.claws(h.u, h.team):
                 self.signs(h.u, "infected")
         h.double.create(pos, yaw, e)

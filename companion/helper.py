@@ -20,6 +20,7 @@ from companion.voice import Voice
 NAMES_FILE = paths.state("names.json")
 SCRIPTS = {"faction": 2, "respawn_button": 1, "team": 1}  # script -> how many whole numbers it takes
 SIGNS = ("infected", "chosen", "last")  # texts of the window that the match can show
+OWN_MODES = ("freeforall", "gungame", "infected")  # those of this project: their name is said on entering, because the game calls them Team Deathmatch
 HIDDEN = 0x08000000
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -102,10 +103,10 @@ class Helper:
             self.pause = time.time() + 30
             self.playing = False
             log_line("REFUSED", str(d["refused"])[:20], "|", str(d.get("text") or "")[:120])
-        if str(d.get("sign")) in SIGNS:
+        if str(d.get("sign")) in SIGNS or str(d.get("own_mode")) in OWN_MODES:
             from launcher.i18n import t
 
-            d["notice"] = t("sign." + d["sign"])
+            d["notice"] = t("sign." + d["sign"]) if "sign" in d else t("sign.own_mode", mode=t("mode." + d["own_mode"]))
         if "notice" in d:
             with open(NOTICE, "w", encoding="utf-8") as f:
                 f.write(str(d["notice"])[:120])

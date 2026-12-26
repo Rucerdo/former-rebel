@@ -143,6 +143,15 @@ export const counter = (value, least, most, change, { off, show = (v) => v } = {
     h('output', {}, show(value)),
     h('button', { 'aria-label': t('ui.more'), disabled: off || value >= most, onclick: () => change(value + 1) }, '+'),
   );
+/** The mark of the modes that the original game does not have. They are the ones with rules of their own */
+export const alpha = () => h('i.alpha', { title: t('mode.own_about') }, t('mode.alpha'));
+/** The list of modes, with those of this project apart */
+export const modeList = (modes, button) => [
+  h('div.modes', {}, modes.filter((m) => !m.rules).map(button)),
+  h('div.own-modes', {}, h('b', {}, t('mode.own')), alpha()),
+  h('div.modes', {}, modes.filter((m) => m.rules).map(button)),
+];
+
 /** How many bots in the modes that make their own teams: the places of both, together */
 export const everybody = ({ allies, rivals }, set, off) => {
   const total = allies + rivals;
