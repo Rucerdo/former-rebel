@@ -21,7 +21,7 @@ from server import admin, attachments, equipment, modes, mvp, passives, shots, s
 from server.bot_moves import EVERY
 from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op27, op32, op153, shot, zz
 from server.effects import HOLD, SHEET, Effects
-from server.match_state import ENDED, NAMED, PREPARES, Match
+from server.match_state import ENDED, IN_GAME, NAMED, PREPARES, Match
 from server.navigation import NavMesh
 from server.proxy import rd_varint, varint
 from server.replay import Recorder
@@ -600,7 +600,7 @@ class Room:
             return
         self.pvp.turn()
         if self.pvp.stage != self.phase:
-            new_one = self.pvp.stage == PREPARES and self.phase is not None
+            new_one = self.phase is not None and (self.pvp.stage == PREPARES or self.pvp.stage == IN_GAME and self.phase != PREPARES)  # without warm-up
             self.phase = self.pvp.stage
             if self.phase == ENDED:
                 for h in self.H:
@@ -612,6 +612,7 @@ class Room:
                 if first:
                     self.zones.restart()
                     self.scoreboard.zero()
+                    self.pvp.counted and self.pvp.tells_points()  # those of the match before had just been told
                 self.rv.create(first=first)
                 for h in self.H:
                     h.translate()

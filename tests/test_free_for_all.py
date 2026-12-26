@@ -69,6 +69,15 @@ wait(lambda: S.pvp.stage == ENDED)
 time.sleep(0.2)
 won = lambda c: [m for o, m in c.M if o == 278][-1]
 assert won(a)[:2] == b"\1" + zz(0) and won(b)[:2] == b"\1" + zz(1)
+# the next match begins from zero for everybody, on the screen too, even without warm-up
+S.pvp.warmup = 0
+while S.pvp.stage != IN_GAME:
+    with S.k:
+        S.pvp.until = 0
+    time.sleep(0.05)
+wait(lambda: S.phase == IN_GAME)
+time.sleep(0.2)
+assert S.scoreboard.J[A.u]["kills"] == 0 and points(a)[0] == points(b)[0] == 0, (points(a), points(b))
 for c in (a, b):
     bad, n, _ = misread(c)
     assert not bad and n > 30, bad[:4]
