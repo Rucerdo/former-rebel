@@ -12,7 +12,7 @@ import numpy as np
 import paths
 from gamefiles import walls
 from server import effects, sight, tables
-from server.navigation import NavMesh
+from server.navigation import NavMesh, solid
 
 random.seed(2)
 
@@ -59,6 +59,11 @@ def room(walls_):
 
 assert room(None).shows((2, 0, 6), (8, 0, 6)) and not room(W).shows((2, 0, 6), (8, 0, 6)) and room(W).shows((2, 0, 1), (8, 0, 1))
 assert room(None).reaches((3, 0, 6), (6, 0, 6)) and not room(W).reaches((3, 0, 6), (6, 0, 6))
+m = room(W)
+m.finds_solid()
+assert m.through and m.free((2, 0, 1), (8, 0, 1)) and not m.free((2, 0, 6), (8, 0, 6)) and m.free((2, 0, 6), (4, 0, 6))
+assert m.free((5, 0, 6), (8, 0, 6)) and m.free((2, 0, 6), (4.7, 0, 6)) and not m.free((2, 0, 6), (4.7, 0, 6), 0.35)  # to leave it, and with room for the body
+assert room(None).free((2, 0, 6), (8, 0, 6))
 assert room(W).shows((2, 1.2, 6), (8, 1.2, 6))  # both on top of something: over the wall
 
 # what is thrown at the wall comes back, and what is thrown over it passes
@@ -91,6 +96,10 @@ for name in tables.maps():
                 free += W.clear(raised(p, 1.2), raised(q, 1.2))
     assert ground > 0.97 * len(some), (name, "there is no ground", ground / len(some))
     assert free > 0.88 * steps, (name, "there are walls where people walk", free / steps)
+    N.walls = W
+    N.finds_solid()
+    L = [q for q in (N.random_point(middle(i), 6) for i in some[:100]) if q]
+    assert solid(W, np.array(L)).sum() <= 1, (name, "they go inside a wall")  # one right on the side of a cube can fall on either
     if len(sys.argv) > 1:
         print(name, round(ground / len(some), 3), round(free / steps, 3))
 print("ok")

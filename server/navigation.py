@@ -19,6 +19,8 @@ AROUND = 12  # metres of each square in which the lowest floor is kept
 
 EYES, BODY, HEAD = 1.5, (1.1, 0.5), 1.6  # metres from the ground
 OVER = 0, 0.4, 0.8, 1.2  # height of what a person can jump over
+CHEST = 0.9, 1.2, 1.5  # a body is inside something when all of these are
+DEARER = 12  # metres that going through something is worth: a door is still a way, but the walls that the mesh goes into are not
 SMALL = 0.3, 0.6, 0.9  # what a person takes up while they jump over something
 
 
@@ -44,8 +46,14 @@ def open_jumps(walls, a, b):
     return fits
 
 
+def solid(walls, points):
+    """whether a body in each of those places, (n, 3), would be inside something"""
+    return np.logical_and.reduce([walls.full(points + (0, h, 0)) for h in CHEST])
+
+
 class NavMesh:
     walls = None  # what stops bullets (sight.py), if it has been built
+    buried = through = frozenset()  # triangles whose middle is inside something, and pairs of neighbours with something in between
 
     def __init__(self, arena, folder=DIR):
         with gzip.open(os.path.join(folder, arena + ".json.gz"), "rt", encoding="ascii") as f:
@@ -98,6 +106,7 @@ class NavMesh:
         self.walls = walls
         if not walls:
             return
+        self.finds_solid()
         steps, spots = [(i, j, p, q) for i, L in self.J.items() for j, p, q in L], []
         for n, (_, j, p, q) in enumerate(steps):  # places all along each border, and where one lands from each
             m = max(2, round(math.dist(p, q) / 0.4))
@@ -114,6 +123,29 @@ class NavMesh:
                 self.J.setdefault(i, []).append((j, start, s if fits[k] else spots[k - 1][1]))
                 start = None
         self.traps = self.dead_ends(places)
+
+    def finds_solid(self):
+        """the mesh goes a little into some walls, and through the doors"""
+        middle = np.array([np.mean([self.V[k] for k in t[:3]], 0) for t in self.T])
+        self.buried = set(np.flatnonzero(solid(self.walls, middle)).tolist())
+        pairs = [(i, j, np.add(p, q) / 2) for i in range(len(self.T)) for j, p, q in self.steps(i, False)]
+        if pairs:
+            a, b, side = middle[[i for i, _, _ in pairs]], middle[[j for _, j, _ in pairs]], np.array([m for _, _, m in pairs])
+            bad = np.zeros(len(pairs), bool)
+            for f in np.linspace(0, 1, 9):
+                bad |= solid(self.walls, a * (1 - f) + side * f) | solid(self.walls, side * (1 - f) + b * f)
+            self.through = {(i, j) for (i, j, _), x in zip(pairs, bad) if x}
+
+    def free(self, a, b, room=0.0):
+        """nothing to go into on the straight way from a to b, seen from whoever is not in it already. room = and with that much around b"""
+        if not self.walls:
+            return True
+        k = np.linspace(0, 1, int(math.dist(a, b) / 0.15) + 2)[:, None]
+        x = solid(self.walls, np.array(a, float) * (1 - k) + np.array(b, float) * k)
+        if x[np.argmin(x) :].any() or x.all():
+            return False
+        around = [(b[0] + dx * room, b[1], b[2] + dz * room) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        return not room or not solid(self.walls, np.array(around, float)).any()
 
     def height(self, i, x, z):
         """height of triangle i at (x, z), or None if it falls outside"""
@@ -256,7 +288,7 @@ class NavMesh:
                 dx, dz = v[0] - u[0], v[2] - u[2]
                 f = max(r, min(1 - r, ((p[0] - u[0]) * dx + (p[2] - u[2]) * dz) / (w * w or 1)))
                 q = [u[x] + (v[x] - u[x]) * f for x in range(3)]
-                c = g[k] + math.dist(p, q) + (1.5 if w < 0.5 else 0)
+                c = g[k] + math.dist(p, q) + (1.5 if w < 0.5 else 0) + (DEARER if (k, t) in self.through else 0)
                 if c < g.get(t, 9e9):
                     g[t] = c
                     came_from[t] = (k, q)
@@ -280,7 +312,7 @@ class NavMesh:
         x = 0
         while x < len(P) - 1:  # the furthest point reachable in a straight line
             y = min(len(P) - 1, x + 24)
-            while y > x + 1 and not self.straight(P[x][0], P[y][0], P[x][1], False):
+            while y > x + 1 and not (self.straight(P[x][0], P[y][0], P[x][1], False) and self.free(P[x][0], P[y][0])):
                 y -= 1
             o.append(P[y][0])
             x = y
@@ -303,7 +335,7 @@ class NavMesh:
             if not L:
                 continue
             i = random.choice(L)
-            if i in self.traps:
+            if i in self.traps or i in self.buried:
                 continue
             P = [self.V[k] for k in self.T[i][:3]]
             c = [sum(q[k] for q in P) / 3 for k in range(3)]

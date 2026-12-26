@@ -800,7 +800,7 @@ class Bot:
         n = self.g.nav
         chance, lasts = PAUSES[LEVEL - 1]
         L = [n.random_point(self.pos, 6) for _ in range(4)] if n and random.random() >= chance else []
-        L = [q for q in L if q and abs(q[1] - self.pos[1]) < 1 and n.straight(self.pos, q, None, False) and n.shows(q, me)]
+        L = [q for q in L if q and abs(q[1] - self.pos[1]) < 1 and n.straight(self.pos, q, None, False) and n.free(self.pos, q, 0.35) and n.shows(q, me)]
         if not L:
             self.rest = t + random.uniform(0.5, 1) * lasts
             self.ducks = d > 6 and random.random() < DUCKS[LEVEL - 1]
