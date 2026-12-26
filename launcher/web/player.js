@@ -266,6 +266,12 @@ function matchOptions(settings, set, off) {
     );
   const rivals = [[-1, t('options.mixed')], ...C.factions.map((f) => [f.id, f.name])];
   const rivalFaction = select(rivals, settings.rival_faction, (v) => set({ rival_faction: v }), { off, label: t('options.rival_faction') });
+  const cheat = (key, options) => select(options, settings[key], (v) => set({ [key]: v }), { off, label: t('cheats.' + key) });
+  const endless = cheat('endless', [
+    [false, t('cheats.normal')],
+    [true, t('cheats.no_reload')],
+  ]);
+  const harm = cheat('harm', [[100, t('cheats.normal')], ...[75, 50, 25].map((n) => [n, `${n} %`]), [0, t('options.none')]]);
   const mode = (m) =>
     h(
       'button',
@@ -287,6 +293,13 @@ function matchOptions(settings, set, off) {
       ui.warmup(settings.warmup, (warmup) => set({ warmup }), off),
       ui.duration(settings.minutes, (minutes) => set({ minutes }), off),
       field(t('options.rival_faction'), rivalFaction, 'wide'),
+    ),
+    h(
+      'div.box.options',
+      {},
+      h('p.wide', {}, h('b', {}, t('cheats.title')), t('cheats.about')),
+      field(t('cheats.endless'), endless),
+      field(t('cheats.harm'), harm),
     ),
   ];
 }
@@ -752,7 +765,7 @@ function install(place) {
       ),
     ),
     !ready && pictures && h('p.note', {}, t('pictures.note')),
-    h('p.note', {}, t(voice ? 'voice.credit' : 'voice.about', { credit: S.credit })),
+    h('p.note', {}, t(voice ? 'voice.credit' : 'voice.about', { credit: S.credit }), ' ', t('voice.volume')),
     h('p.version', {}, [S.version && t('update.version', { version: S.version }) + '. ', t('install.unofficial')]),
   ]);
   const step = (x) =>

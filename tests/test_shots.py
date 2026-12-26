@@ -60,6 +60,8 @@ for m, r in ((LIGHT, [("5844454649414E5400000D7CF9538071", 1)]), (SHOTGUN, [("58
 assert max(len(t.volumes) for t in shots.read(SHOTGUN)[0].traces) > 1
 shots.UNREAD.clear()
 
+assert [shots.read(m)[0].left for m in (REAL, LIGHT, SHOTGUN)] == [4, 98, 2]  # of 8, 100 and 7
+
 # the game repeats the shot until the acknowledgement, with more and more behind it
 counted = set()
 for w in (AA12, SPAS, weapons.M4):
@@ -80,7 +82,7 @@ for n in range(len(REAL)):
     assert not shots.read(REAL[:n]), n
 
 # close to a device the game only says that the bullet goes through its volume: the server works out whether it touches it
-s = shots.Shot(weapons.M4, (0, 0, 0), [shots.Trace((1, 0, 0), 0, None, None, None, [B, DEVICE]), shots.Trace((9, 0, 0), 0, A, None, None, [])], b"x")
+s = shots.Shot(weapons.M4, (0, 0, 0), [shots.Trace((1, 0, 0), 0, None, None, None, [B, DEVICE]), shots.Trace((9, 0, 0), 0, A, None, None, [])], b"x", 9)
 reading, shots.read = shots.read, lambda m: [s]
 seen = []
 assert [u for u, *_ in G.impacts(b"", set(), {A, DEVICE}, lambda *a: seen.append(a) or True)] == [A, DEVICE] and seen == [(DEVICE, (0, 0, 0), (9, 0, 0))]

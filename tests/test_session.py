@@ -63,6 +63,13 @@ write("server", "INSIDE")
 wait(lambda: S.state()["phase"] == "inside")
 time.sleep(2)
 assert len(opened) == 2, "it opens again only once"
+# the cheats only go to a match on this computer
+s = session.DEFAULTS | dict(endless=True, harm=25)
+E = S._environment(s, "127.0.0.1")
+assert (E["FR_ENDLESS"], E["FR_HARM"]) == ("1", "0.25")
+assert not {"FR_ENDLESS", "FR_HARM"} & S._environment(s | dict(server="5.6.7.8"), "5.6.7.8").keys()
+E = S._environment(session.DEFAULTS, "127.0.0.1")
+assert (E["FR_ENDLESS"], E["FR_HARM"]) == ("0", "1.0")
 write("helper", "12:00:00 REFUSED expelled | bye")
 wait(lambda: S.state()["error"])
 assert "bye" in S.state()["text"]

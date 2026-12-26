@@ -42,6 +42,8 @@ DEFAULTS = dict(
     updates=True,
     random_map=False,  # another one of the mode each time they play
     voice=0,  # volume of the announcer of the kills (companion/voice.py); 0 = none, and then it is not even downloaded
+    endless=False,  # cheats, only for the matches on this computer: the magazine never runs out
+    harm=100,  # and the damage that the player takes, out of a hundred
     pictures=True,  # said on the page of the installation, with the room they take
 )
 
@@ -150,10 +152,12 @@ class Session:
         return dict(phase=phase, text=self.text, percent=self.percent, error=self.error, heavy=self.heavy, mode=self.mode, map=self.map)
 
     def _environment(self, s, address):
-        env = {k: v for k, v in os.environ.items() if k not in ("FR_MODE", "FR_MAP", "FR_MINUTES")}
+        env = {k: v for k, v in os.environ.items() if k not in ("FR_MODE", "FR_MAP", "FR_MINUTES", "FR_ENDLESS", "FR_HARM")}
         env |= dict(FR_NAME=s["name"], FR_SERVER=address, FR_TICKET=secrets.token_hex(7), FR_SERVER_PASSWORD=self.password)
         env |= dict(FR_PREPARES=str(s["warmup"]), FR_RIVALS=str(s["rivals"]), FR_ALLIES=str(s["allies"]))
         env |= dict(FR_RIVAL=str(s["level"]), FR_RIVAL_FACTION=str(s["rival_faction"]))
+        if not far(s["server"]):
+            env |= dict(FR_ENDLESS=str(int(s["endless"])), FR_HARM=str(s["harm"] / 100))
         if s["minutes"]:
             env["FR_MINUTES"] = str(s["minutes"])
         return env

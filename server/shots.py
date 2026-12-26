@@ -22,10 +22,10 @@ Trace = collections.namedtuple("Trace", "end bullet hit material area volumes")
 
 
 class Shot:
-    """weapon = its model; key = its bytes, always the same however many times it is repeated"""
+    """weapon = its model; key = its bytes, always the same however many times it is repeated; left = bullets still in the magazine"""
 
-    def __init__(self, weapon, origin, traces, key):
-        self.weapon, self.origin, self.traces, self.key = weapon, origin, traces, key
+    def __init__(self, weapon, origin, traces, key, left):
+        self.weapon, self.origin, self.traces, self.key, self.left = weapon, origin, traces, key, left
         self.end = traces[0].end
 
     def bullets(self):
@@ -69,7 +69,8 @@ def _read(m, k):
             _, p = rd_varint(m, p)
         return p
 
-    n, p = rd_varint(m, skip(p + 3, 2))  # a light machine gun has more bullets than what fits in a byte
+    left, p = rd_varint(m, skip(p + 3, 1))  # a light machine gun has more bullets than what fits in a byte
+    n, p = rd_varint(m, p)
     if not 0 < n < 200:
         raise ValueError
     for j in range(n):
@@ -107,7 +108,7 @@ def _read(m, k):
                 u, p = known(p)
                 volumes.append(u)
         traces.append(Trace(end, bullet, hit, material, area, volumes))
-    return Shot(weapon, origin, traces, bytes(m[k:p])), p
+    return Shot(weapon, origin, traces, bytes(m[k:p]), left >> 1), p
 
 
 def read(m):

@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.7
+
+Press **Install** once after updating: the library that goes in the game folder has changed.
+
+- **Cheats**, for whoever wants to practise in peace (#7): a magazine that never runs out, and less damage, down to none. They are in **Play**, both off, and only work in the matches on your own computer: never on another server, nor on one that you open for others.
+- **A new match begins from zero** (#5). In Free For All, the score of the previous match stayed until the first kill. Without warm-up, the scoreboard was not cleared in any mode.
+- **You stand on the ground during the warm-up** (#8). The character waited for the match to begin with the arms of somebody who is falling.
+- **The voice that reads the menus aloud is quiet while the match loads** (#8). It read a setup screen that this project skips. Once inside, it reads as always for whoever uses it.
+- The launcher says what Low, Medium and High change in the announcer: only how loud it is (#6).
+
 ## 0.1.6
 
 Press **Install** once after updating: the library that goes in the game folder has changed.

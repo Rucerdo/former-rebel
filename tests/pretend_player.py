@@ -156,10 +156,12 @@ def sides(c):
     return r
 
 
-def fires(weapon, k, bullets, origin=(1, 2, 3)):
+def fires(weapon, k, bullets, origin=(1, 2, 3), left=0):
     """a shot of an op2 as the game sends it. bullets = [(end, uid of the body it hits or None, whether in the head)]; each identifier goes whole only the first time"""
     TORSO, WALL = "84B8EF74504F4CAB0000000312743AFF", "B7356D9761EDCC1500090222B19C23A1"
-    known, m = [], b"\1\x0c" + varint(64 + k) + SELF + varint(7) + varint(9) + uid_wire(weapon) + b"\0\1\x0a" + bytes([k % 100, 1]) + varint(len(bullets))
+    known, m = [], b"\1\x0c" + varint(64 + k) + SELF + varint(7) + varint(9) + uid_wire(weapon) + b"\0\1\x0a" + bytes([k % 100]) + zz(left) + varint(
+        len(bullets)
+    )
     for j, (end, body, head) in enumerate(bullets):
         U = [body or WALL, HEAD if head else TORSO, TORSO] if body else [WALL, TORSO]
         new = [u for u in dict.fromkeys(U) if u not in known]

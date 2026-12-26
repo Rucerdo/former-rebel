@@ -28,6 +28,15 @@ When there is a new version, the launcher shows it at the top. Press it to see w
 
 With the match open, skins and outfits change at once; weapons, attachments and faction, when you respawn. **Change match** moves to another mode or map without restarting; for some maps the game closes and opens again by itself, and the launcher says so before.
 
+### Cheats
+
+In **Play**, for matches on your own computer against bots. Both are off until you choose them, and they count from the next match you start.
+
+- **Magazine → Never runs out:** it fills up by itself before you have to reload.
+- **Damage you take:** 75 %, 50 %, 25 % or none.
+
+They never work on somebody's server, nor on one that you open for others.
+
 ## Joining somebody's server
 
 In **Play → On another server**, type the address and the password they gave you. The mode, the map and the bots are set by that server. **Look for servers** shows the ones announced on a master server, if somebody gave you the address of one.
@@ -77,7 +86,7 @@ These are the default keys of the game.
 
 ## The announcer
 
-On the **Installation** page of the launcher you can turn on a voice that announces your kills. It is off until you choose a volume; the first time, the launcher downloads it (5 MB) from the page of its author, [VoiceBosch](https://opengameart.org/content/warlord-video-game-announcer), who shares it under the licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It sounds over the game, only for you.
+On the **Installation** page of the launcher you can turn on a voice that announces your kills. It is off until you choose a volume; the first time, the launcher downloads it (5 MB) from the page of its author, [VoiceBosch](https://opengameart.org/content/warlord-video-game-announcer), who shares it under the licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It sounds over the game, only for you. Low, Medium and High only change how loud it is: the lines are the same.
 
 To use your own sounds, put them in the folder `state/sounds` as 16-bit `.wav` files with these names. Those you do not put keep the voice of the launcher.
 

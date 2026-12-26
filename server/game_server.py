@@ -233,6 +233,9 @@ DEEP = 6  # metres under the lowest floor around at which somebody has fallen of
 HEAD = "84B8EF74504F4CAB00000002FC88BF3E"  # area of the body that comes with the impact (torso = ...0312743AFF)
 RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
 TERM = float(os.environ.get("FR_TERM", "8"))  # if F is not pressed, back on their own this many seconds after dying, as in the original game
+# cheats, only for a match on one's own: the launcher does not give them to a server where others can join
+ENDLESS = os.environ.get("FR_ENDLESS") == "1"  # the magazine is filled up before it runs out
+HARM = float(os.environ.get("FR_HARM", "1"))  # part of the damage that the player takes
 AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapon and setting its ammo
 REGENERATES = float(os.environ.get("FR_REGENERATE", "4"))  # seconds without damage before healing starts (0 = never)
 
@@ -598,9 +601,9 @@ def _session(conn, log, pu, h, S):
     hurt = [0, 0]  # time of the last damage and next healing
 
     def damage(n):  # a rival hits you (or your own grenade)
-        if not alive or death[0]:
+        if not alive or death[0] or not HARM:
             return
-        n = S.zones.hurts(h.u, h.team, ef.brake(n))
+        n = math.ceil(S.zones.hurts(h.u, h.team, ef.brake(n)) * HARM)
         hurt[0] = time.time()
         if extra_j[0]:
             q = min(extra_j[0], n)
@@ -835,6 +838,15 @@ def _session(conn, log, pu, h, S):
         except IndexError:
             return []
 
+    magazines = {}  # model of each weapon given -> its index in the table, what fits in it and its reserve
+
+    def refill(m):
+        """the cheat of the endless magazine: full again when half of it is gone, so that the game never gets to ask for a reload"""
+        for s in shots.read(m):
+            i, clip, reserve = magazines.get(s.weapon, (0, 0, 0))
+            if clip and s.left <= clip // 2 and s.key not in fired_ones:
+                send(437, op437(AGENT, i, clip, reserve), f"op437 {weapons.title(s.weapon)}, full again")
+
     def pick_up():
         """swaps the primary weapon for the one at the feet; the one you had stays on the ground"""
         u = ef.pick_up()
@@ -861,7 +873,8 @@ def _session(conn, log, pu, h, S):
         a, b = mounted_weapon(AGENT, i, u, P, instance)
         send(26, a, "op26 weapon picked up")
         send(153, b, f"op153 you pick up {weapons.title(u)} with {len(P)} attachments")
-        player_weapon[:] = [u, time.time() + 1.6, op437(AGENT, i + 1, attachments.clip(u, P), 3 * attachments.clip(u, P)), P]
+        magazines[u] = i + 1, attachments.clip(u, P), 3 * attachments.clip(u, P)
+        player_weapon[:] = [u, time.time() + 1.6, op437(AGENT, *magazines[u]), P]
         if p:
             ef.drop(old_one, p, pv)
 
@@ -905,6 +918,7 @@ def _session(conn, log, pu, h, S):
             i = carry_to(lambda k: k.weapon(u, slot_index, P))()
         kept[0] = None
         bullets = (0, 0) if S.zones.claws(h.u, h.team) else (attachments.clip(u, P), attachments.reserve(u, P))
+        magazines[u] = i, *bullets
         waiting.append((time.time() + (0 if ready_made else AMMO), lambda: send(437, op437(AGENT, i, *bullets), "op437 ammo")))
         waiting.sort(key=lambda x: x[0])
 
@@ -1236,6 +1250,7 @@ def _session(conn, log, pu, h, S):
                 rv.heard(h.team, h.pos())
                 con = weapon_of_shot(m)
                 passives.silenced(con, carries(con)) or S.minimap.shot(h.u)
+            ENDLESS and refill(m)
             for u, s, body, head in impacts(m, fired_ones, rv.targets(h.team) | ef.targets(S.ap, h.team), lambda u, a, b: ef.crossed(u, S.ap, a, b)):
                 if head and rv.passives.helmet(u):
                     body, head = body + head, 0

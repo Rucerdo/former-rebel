@@ -791,6 +791,17 @@ input:disabled {
 .options .wide {
   grid-column: 1/-1;
 }
+.options p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+.options p b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 15px;
+  color: var(--text);
+}
 .lobby {
   display: grid;
   gap: 8px;
