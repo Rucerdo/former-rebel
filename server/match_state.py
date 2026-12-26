@@ -392,6 +392,8 @@ class Match:
         elif self.stage == ENDED and self.show and self.show.i is not None:
             self.place(PRESENTS, SCENE)
             self.show.starts()
+        elif self.stage == PRESENTS and self.alone():
+            self.skip()  # the results are cards over an empty place of the map: nothing to see for somebody on their own
         elif self.stage in (ENDED, PRESENTS):
             self.show and self.show.ends()
             self.place(RESULTS, RESULTS_LAST[self.alone()])

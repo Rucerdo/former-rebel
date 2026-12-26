@@ -38,6 +38,7 @@ for n, g, k, wins in (
 
 # final summary: op285 exact (not a byte missing or left over) and with the teams in their place
 import struct
+import types
 
 # on one's own the results are shorter, and nobody has to wait for them; with others there, they do
 for alone in True, False:
@@ -52,6 +53,14 @@ for alone in True, False:
     p.turn()
     assert p.stage == RESULTS and p.until == t[0] + (8 if alone else 20)
     assert p.skip() == alone and p.stage == (IN_GAME if alone else RESULTS)
+    # after the scene of the best, whoever is alone goes on to the next match: the results have nothing to show them
+    seen = []
+    p.show = types.SimpleNamespace(i=1, choose=lambda u: None, starts=lambda: seen.append("starts"), ends=lambda: seen.append("ends"))
+    p.place(ENDED, 7)
+    for _ in range(2):
+        t[0] += 30
+        p.turn()
+    assert seen == ["starts", "ends"] and p.stage == (IN_GAME if alone else RESULTS)
 print("nobody waits alone")
 
 from gamefiles.emulator import Emulator
