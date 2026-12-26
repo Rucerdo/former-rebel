@@ -279,29 +279,31 @@ function matchOptions(settings, set, off) {
       h('b', {}, modeName(m.id)),
       h('small', {}, t('unit.minutes', { n: m.minutes })),
     );
-  return [
+  return h('div.pair', {}, [
     h('div.box', {}, ui.modeList(C.modes, mode)),
-    h(
-      'div.box.options',
-      {},
-      rules(S.mode) ? ui.everybody(settings, set, off) : [people('rivals', 6), people('allies', 5)],
-      field(
-        t('options.difficulty'),
-        ui.difficulty(settings.level, (level) => set({ level }), off),
-        'wide',
+    h('div', {}, [
+      h(
+        'div.box.options',
+        {},
+        rules(S.mode) ? ui.everybody(settings, set, off) : [people('rivals', 6), people('allies', 5)],
+        field(
+          t('options.difficulty'),
+          ui.difficulty(settings.level, (level) => set({ level }), off),
+          'wide',
+        ),
+        ui.warmup(settings.warmup, (warmup) => set({ warmup }), off),
+        ui.duration(settings.minutes, (minutes) => set({ minutes }), off),
+        field(t('options.rival_faction'), rivalFaction, 'wide'),
       ),
-      ui.warmup(settings.warmup, (warmup) => set({ warmup }), off),
-      ui.duration(settings.minutes, (minutes) => set({ minutes }), off),
-      field(t('options.rival_faction'), rivalFaction, 'wide'),
-    ),
-    h(
-      'div.box.options',
-      {},
-      h('p.wide', {}, h('b', {}, t('cheats.title')), t('cheats.about')),
-      field(t('cheats.endless'), endless),
-      field(t('cheats.harm'), harm),
-    ),
-  ];
+      h(
+        'div.box.options',
+        {},
+        h('p.wide', { title: t('cheats.about') }, h('b', {}, t('cheats.title')), h('span', {}, t('cheats.about'))),
+        field(t('cheats.endless'), endless),
+        field(t('cheats.harm'), harm),
+      ),
+    ]),
+  ]);
 }
 
 function serverPicker(settings, set, off) {
