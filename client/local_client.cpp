@@ -4,6 +4,7 @@
 //  2. Sends the connections the game opens to its retired servers to this PC instead (names, ports 80 and 443).
 //  3. Makes the game accept this PC's own certificates and skip the remote key service.
 //  4. Asks the game to have the models of the match ready before they are needed.
+//  5. Keeps the narrator of the menus quiet until the match begins.
 //
 // It only works with that game: in any other program it refuses to load (see ThisGame).
 //
@@ -509,9 +510,11 @@ static void Arm() {  // threads not seen before
         } while (Thread32Next(snap, &t));
     CloseHandle(snap);
 }
+static void Narrator();
 static DWORD WINAPI Watch(LPVOID) {
     for (;;) {
         Arm();
+        Narrator();
         Sleep(150);
     }
 }
@@ -628,6 +631,51 @@ static void Models() {
         over = false;
     }
     if (Unpacked()) over = AddModels(names, count);
+}
+
+// --- 5. narrator --------------------------------------------------------------------------------
+// The game reads its menus aloud with the voice of Windows, and until told otherwise it does. companion/watcher.py closes the setup screen of
+// every start as soon as it opens, but by then the game had asked for its texts and they went on over the loading. Until the match begins it
+// reads an empty text instead; from then on, whatever the player has chosen in the options of the game.
+struct Voice {
+    void** calls;
+};
+typedef HRESULT(WINAPI* Speak)(Voice*, const wchar_t*, DWORD, ULONG*);
+static const CLSID SP_VOICE = {0x96749377, 0x3391, 0x11d2, {0x9e, 0xe3, 0x00, 0xc0, 0x4f, 0x79, 0x73, 0x96}};
+static const IID I_SP_VOICE = {0x6c44df74, 0x72b9, 0x4992, {0xa1, 0xec, 0xef, 0x99, 0x6e, 0x04, 0x22, 0xd4}};
+static Speak g_speak = nullptr;
+static bool Begun() {
+    static bool yes = false;
+    uint32_t marks = 0;
+    if (!yes) yes = Read((void*)Word(Word(Client() + 0x550) + 0x48), &marks, 4) && marks & 0x20000;  // the same one that ends the watcher
+    return yes;
+}
+static HRESULT WINAPI h_speak(Voice* v, const wchar_t* text, DWORD how, ULONG* number) {
+    return g_speak(v, text && !Begun() ? L"" : text, how, number);
+}
+// Once the game has loaded the voice of Windows: every voice of a program shares its table of calls, so one of our own shows where it is
+static void Narrator() {
+    static bool over = !On('N');
+    if (over || !GetModuleHandleA("sapi.dll")) return;
+    over = true;
+    HMODULE o = LoadLibraryA("ole32.dll");
+    auto enter = (HRESULT(WINAPI*)(void*, DWORD))GetProcAddress(o, "CoInitializeEx");
+    auto create = (HRESULT(WINAPI*)(REFCLSID, void*, DWORD, REFIID, void**))GetProcAddress(o, "CoCreateInstance");
+    auto leave = (void(WINAPI*)())GetProcAddress(o, "CoUninitialize");
+    if (!enter || !create || !leave || FAILED(enter(nullptr, 0))) return;
+    Voice* v = nullptr;
+    DWORD old;
+    if (SUCCEEDED(create(SP_VOICE, nullptr, 1, I_SP_VOICE, (void**)&v)) && v) {
+        void** speak = v->calls + 20;
+        if (VirtualProtect(speak, sizeof *speak, PAGE_READWRITE, &old)) {
+            g_speak = (Speak)*speak;
+            InterlockedExchangePointer(speak, (void*)h_speak);
+            VirtualProtect(speak, sizeof *speak, old, &old);
+            Log("narrator quiet until the match begins");
+        }
+        ((ULONG(WINAPI*)(Voice*))v->calls[2])(v);
+    }
+    leave();
 }
 
 // --- 1. platform API ----------------------------------------------------------------------------
