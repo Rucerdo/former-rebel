@@ -51,6 +51,7 @@ WEAPON = os.environ.get("FR_RIVAL_WEAPON")  # UID of one weapon for all; without
 SPEED = float(os.environ.get("FR_RIVAL_SPEED", "1"))  # times the speed of a player
 REACH = float(os.environ.get("FR_RIVAL_RANGE", "25"))  # metres at which they see you and stop to shoot
 RETURNS = float(os.environ.get("FR_RIVAL_RETURNS", "0"))  # seconds until respawn after dying; 0 = those of the mode, with time for the body to fall
+GONE = 0.5  # seconds between taking off a body and its return: it comes back with the same identity
 HEALS = 5  # seconds without being hit until its health comes back, as for a player
 HEARS = 22  # metres at which a shot makes them turn round
 UP_OR_DOWN = 14  # metres of difference in height at which they still look at somebody
@@ -844,7 +845,7 @@ class Bot:
             returns = RETURNS or max(3.5, self.g.zones.RESPAWN)
             if t - self.dead >= returns:
                 self.create()
-            elif self.placed and t - self.dead >= returns - 0.5:
+            elif self.placed and t - self.dead >= returns - GONE:
                 self.take_off()  # the body leaves first: it returns with the same identity
             return
         steps = int((t - self.last) / bot_moves.EVERY)
@@ -1001,10 +1002,11 @@ class Bots:
 
     def create(self, delay=0, first=True):
         """all at their spawn, one by one so as not to flood the game. delay = seconds until the first; first = first round: what they did starts from zero"""
-        for b in self.L:
+        gone = [b for b in self.L if b.placed]
+        for b in gone:
             b.take_off()
         self.waiting = list(self.L)
-        self.t = time.time() + delay
+        self.t = time.time() + max(delay, GONE if gone else 0)
         for h in self.H if first else ():
             h.streak = 0
             h.touched = {}
@@ -1209,7 +1211,9 @@ class Bots:
             x.touched = {}
         self.scoreboard.send_to(u)
         if appears and isinstance(x, Bot) and x.alive():
-            x.create()
+            x.take_off()
+            self.waiting.append(x)
+            self.t = max(self.t, time.time() + GONE)
 
     signs = staticmethod(lambda u, what: None)  # the room puts it
 
@@ -1295,7 +1299,7 @@ class Bots:
             self.t = time.time()
             self.waiting.pop(0).create()
         for b in self.L:
-            b.turn()
+            b in self.waiting or b.turn()  # whoever waits for their turn does not respawn on their own as well
         self.passives.turn()
         self.minimap and self.minimap.turn()
         while self.answers and self.answers[0][0] <= time.time():
