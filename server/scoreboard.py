@@ -114,6 +114,7 @@ class Scoreboard:
         self.careers = Careers()
         self.facing = False  # each game is told that its player is in team 0 (the modes with RULES)
         self.last = {}  # {who died: index of that kill}, until they answer with an emoji
+        self.killers = {}  # {who died: who did it}
         self.another = []  # table() = op26 entries already sent
 
     def join_up(self, uid, i, title, team, ident):
@@ -171,6 +172,7 @@ class Scoreboard:
     def kill(self, killer, dies, weapon, head=False, pos=None, ability_id=None, melee=False, clock=None):
         """ability_id = definition of the ability that kills, instead of the weapon. clock = {who dies: the time of what comes next about them, for the rest under None}"""
         self.careers.kill(killer, dies, weapon, head, bool(ability_id), melee)
+        self.killers[dies] = killer
         if not self.uid_table or killer not in self.J or dies not in self.J:
             return
         i = self.uid_table()

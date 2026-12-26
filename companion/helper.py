@@ -18,7 +18,7 @@ from companion.signs import INSIDE, NEAR, NOTICE
 from companion.voice import Voice
 
 NAMES_FILE = paths.state("names.json")
-SCRIPTS = {"faction": 2, "respawn_button": 1, "team": 1}  # script -> how many whole numbers it takes
+SCRIPTS = {"faction": 2, "repetition": 4, "respawn_button": 1, "team": 1}  # script -> how many whole numbers it takes
 SIGNS = ("infected", "chosen", "last")  # texts of the window that the match can show
 OWN_MODES = ("freeforall", "gungame", "infected")  # those of this project: their name is said on entering, because the game calls them Team Deathmatch
 HIDDEN = 0x08000000
@@ -69,7 +69,7 @@ class Helper:
         c, p = channel.connect(self.host, self.port, os.environ.get("FR_SERVER_PASSWORD", ""))
         self.seen = [None, None]
         self.c = c
-        self.send_to(hello=1, title=os.environ.get("FR_NAME", "Player"), proof=p, sheet=os.environ.get("FR_TICKET", ""), **self.profiles())
+        self.send_to(hello=1, replays=1, title=os.environ.get("FR_NAME", "Player"), proof=p, sheet=os.environ.get("FR_TICKET", ""), **self.profiles())
         threading.Thread(target=self.hear, args=(c,), daemon=True).start()
         log_line("connected to", self.host)
 

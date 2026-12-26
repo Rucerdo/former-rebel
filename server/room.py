@@ -24,6 +24,7 @@ from server.effects import HOLD, SHEET, Effects
 from server.match_state import ENDED, NAMED, PREPARES, Match
 from server.navigation import NavMesh
 from server.proxy import rd_varint, varint
+from server.replay import Recorder
 from server.scoreboard import Scoreboard, bot_account
 from server.scripts import ScriptRunner
 
@@ -336,6 +337,7 @@ class Room:
         self.H = []  # J = connected, H = those already playing
         self.n = 0
         self.extra = []
+        self.replay = Recorder()
         self.ap = {}
         self.devices = set()
         self.phase = None
@@ -406,6 +408,7 @@ class Room:
             self.note_count()
         elif op == 79:
             self.minimap.gone(rd_varint(f(None), 1)[0])
+        self.replay.hears(op, f)
         for h in self.J:
             if not h.inside or h is less and op != 26:
                 continue

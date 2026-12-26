@@ -17,7 +17,25 @@ from server.zstd_stream import Decoder, Encoder
 
 CONNECTION_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
 
-from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, mvp, passives, profiles, room, scripts, shots, skills, weapons
+from server import (
+    attachments,
+    bridge,
+    cosmetics,
+    devices,
+    effects,
+    equipment,
+    loadouts,
+    modes,
+    mvp,
+    passives,
+    profiles,
+    replay,
+    room,
+    scripts,
+    shots,
+    skills,
+    weapons,
+)
 from server.announcer import Announcer, Medals, Voice
 from server.bots import STREAKS, Human, mounted_weapon, op24, op437
 from server.doors import Doors
@@ -561,6 +579,10 @@ def _session(conn, log, pu, h, S):
     kit = [0]  # time at which the equipment restocked while dead is complete
     death = [0]  # time at which the player returns (0 = not dead)
     fallen = [0]
+    replayed = [None]  # the death they are seeing again
+    unseen = []  # [(from, to)] when their game was not recording
+    dark = [0]  # since when it is not (None = it is)
+    due = [0, 0]  # when their own order goes back to them, and when their recording is tidied
     menus = equipment.Choice()
     waiting = []  # time of death, what was picked in the menus of the game and pending deliveries [(time, what to do)]
     extra_j = [0]
@@ -601,19 +623,54 @@ def _session(conn, log, pu, h, S):
             falls()
             return True
 
+    repeats = lambda: pu.replays and not S.zones.ONE_LIFE
+
+    def screen():
+        """the death screen they will get: first the repetition, or straight away the countdown and the respawn button"""
+        t = time.time()
+        if repeats() and not death[0]:
+            memory("repetition", 1, 0, 0, 0)
+            due[1] = t + 60
+            if dark[0] is not None:
+                unseen.append((dark[0], t + 1))
+                dark[0] = None
+        elif replayed[0] != fallen[0] or not death[0]:
+            memory("respawn_button", 0)
+            if dark[0] is None:
+                dark[0] = t
+
+    def repetition():
+        """their game asks for that of their death"""
+        if not death[0] or replayed[0] == fallen[0] or not repeats():
+            return
+        killer, away = scoreboard.J.get(scoreboard.killers.get(h.u)), h.double.anchor
+        try:
+            L = killer and away and S.replay.doubles(h, h.i, killer["i"], fallen[0], unseen)
+        except (IndexError, ValueError, struct.error) as e:
+            L = log(f"[GAME] no repetition: {e!r}")
+        if not L:
+            return screen()
+        replayed[0] = fallen[0]
+        dark[0] = fallen[0] + 3  # they may leave it halfway
+        for b in L:
+            send(32, b, None)
+        memory("repetition", 2, *(round(x * 1000) for x in away))
+        log(f"[GAME] repetition of the death by {killer['title']}: {len(L)} doubles")
+
     def falls():  # the player has just died
         fallen[0] = time.time()
-        death[0] = fallen[0] + (max(least(), TERM) if least() else 1e9)
+        term = max(least(), TERM, replay.LASTS if repeats() else 0)
+        death[0] = fallen[0] + (term if least() else 1e9)
         h.health = 0
         pvp.falls(h.team)
         scoreboard.stage(h.u, DEAD)
         if least() and not S.zones.ONE_LIFE:
             now = round(time.time() - t0)
             send(334, varint(now), "op334 clock of the death screen")
-            send(480, op480(AGENT, now, least(), max(least(), TERM)), "op480 countdown of the death screen")
+            send(480, op480(AGENT, now, least(), term), "op480 countdown of the death screen")
         h.double.dies()
         if ready:
-            memory("respawn_button", 0)
+            repeats() or memory("respawn_button", 0)  # with a repetition, when they ask for it
             enqueue(fallen[0] + 1.2, renew)  # the game first drops the weapon you had
 
     edge = [0, 0, None]  # when to look again whether they have fallen off the map, how many times in a row they had, and the last place where they had not
@@ -909,7 +966,7 @@ def _session(conn, log, pu, h, S):
         both = [(t, lambda: weapon(sec, 2)), (t + AMMO + 0.1, lambda: weapon(u, 0))]
         if empty:  # the pistol in the hand
             both = [(t, lambda: weapon(u, 0)), (t + AMMO + 0.1, lambda: weapon(sec, 2))]
-        waiting[:] = [x for x in waiting if x[1] is tick] + [(t + 0.5, lambda: memory("respawn_button", 0))]
+        waiting[:] = [x for x in waiting if x[1] is tick] + [(t + 0.5, screen)]
         waiting.extend([(t, armed)] if S.zones.arms(h.u, h.team) and not empty else both)
         if ability_id or before.get("loadout") != e["loadout"]:
             waiting.append((t + 2 * AMMO + 0.3, rest))
@@ -936,6 +993,7 @@ def _session(conn, log, pu, h, S):
         alive = False
         hand[0] = None
         h.double.take_off()
+        repeats() and enqueue(time.time() + 0.3, screen)
         delay = 1
         if menus.fresh or menus.edited or given[0] and given[0] != attachments.selection():
             renew()
@@ -1016,7 +1074,7 @@ def _session(conn, log, pu, h, S):
             if pvp.stage != phase:
                 phase = pvp.stage
                 for x in (0.5, 3):
-                    waiting.append((time.time() + x, lambda: memory("respawn_button", 0)))  # the game puts it back when the phase changes
+                    waiting.append((time.time() + x, screen))  # the game puts it back when the phase changes
                 waiting.sort(key=lambda x: x[0])
             if phase == IN_GAME:
                 gates.open_it()
@@ -1024,6 +1082,8 @@ def _session(conn, log, pu, h, S):
                 gates.shut_it()
             if time.time() > given[1]:
                 dress()
+            if time.time() > due[1] and repeats() and dark[0] is None and not death[0]:
+                screen()
         if started and pu.orders:
             for l in [pu.orders.popleft() for _ in range(len(pu.orders))]:
                 handle(l)
@@ -1187,6 +1247,10 @@ def _session(conn, log, pu, h, S):
                 b = order_health(h.health) if owed[0] and alive else None
                 if b:
                     send(3, b, f"op3 health {h.health}")
+                elif repeats() and alive and not death[0] and not tp and time.time() > due[0]:  # what their game has not received, it cannot repeat
+                    due[0] = time.time() + replay.PACE
+                    b = order_health(h.health)
+                    b and send(3, b, None)
             h.inside and h.double.move_it(m, carries)
             a = move_ack(m, tp)
             if a:
@@ -1299,6 +1363,8 @@ def _session(conn, log, pu, h, S):
             S.show.gives(h.u, *mvp.read_vote(m))
         elif started and m[:2] == b"\xdc\3":  # op476: the emoji with which they answer to their death
             scoreboard.reacts(h.u, *skills.read_reaction(m))
+        elif started and m[:2] == b"\xa8\4":  # op552: the repetition of their death
+            enqueue(time.time() + 0.1, repetition)  # the kill may not have been noted down yet
         elif started and m[:2] == b"\x81\2":  # op257: they start or stop holding the key at an object
             u, on = held_key(m)
             S.zones.holds(h.u, u, on)
