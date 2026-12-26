@@ -22,6 +22,7 @@ def log(t):
 
 SELF = room.SELF
 f3 = lambda *p: struct.pack("<3f", *p)
+uid_wire, HEAD = ER.uid_wire, G.HEAD
 
 
 class Conn:
@@ -153,3 +154,26 @@ def sides(c):
             _, i = rd_varint(m, i)
             r[who] = rd_varint(m, i)[0] >> 1
     return r
+
+
+def fires(weapon, k, bullets, origin=(1, 2, 3)):
+    """a shot of an op2 as the game sends it. bullets = [(end, uid of the body it hits or None, whether in the head)]; each identifier goes whole only the first time"""
+    TORSO, WALL = "84B8EF74504F4CAB0000000312743AFF", "B7356D9761EDCC1500090222B19C23A1"
+    known, m = [], b"\1\x0c" + varint(64 + k) + SELF + varint(7) + varint(9) + uid_wire(weapon) + b"\0\1\x0a" + bytes([k % 100, 1]) + varint(len(bullets))
+    for j, (end, body, head) in enumerate(bullets):
+        U = [body or WALL, HEAD if head else TORSO, TORSO] if body else [WALL, TORSO]
+        new = [u for u in dict.fromkeys(U) if u not in known]
+        known += new
+        place = [varint(2 * known.index(u)) for u in U]
+        m += (varint(6 * j) if j else b"") + varint((0x1B43 if body else 0x1901) + 0x400 * (j > 0)) + (b"" if j else f3(*origin) + varint(9)) + f3(*end)
+        m += (
+            varint(len(new))
+            + b"".join(map(uid_wire, new))
+            + bytes([j])
+            + bytes(4 if body else 3)
+            + place[0]
+            + bytes(2)
+            + b"".join(place[1:] if body else place[1:2])
+        )
+        m += bytes([j]) + varint(200) + (b"\1" + place[0] if body else b"")
+    return m + varint(6 * len(bullets)) + bytes(3)

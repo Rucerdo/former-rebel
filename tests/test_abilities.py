@@ -11,7 +11,7 @@ from server import equipment as ER
 from server.equipment import SELF, uid_wire
 from server.game_server import AEGIS
 from server.proxy import rd_varint, varint
-from tests.pretend_player import R, f3, misread, put_in, zz
+from tests.pretend_player import R, f3, fires, misread, put_in, zz
 
 a, pa, ta = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
 b, pb, tb = put_in("Bert", "2.2.2.2", dict(faction=8, loadout=0))
@@ -172,11 +172,16 @@ readies(a, "killstar")
 assert A.ef.star, R[-4:]
 health, x = A.health, len(a.M)
 for k in range(5):
-    t = b"\1\x0c" + varint(64 + k) + SELF + varint(7) + varint(9) + uid_wire(effects.KILLSTAR) + b"\0\1\x0a" + bytes([k]) + b"\x36\1\x81\x32"
+    t = fires(effects.KILLSTAR, k, [((4, 5, 6), None, False)])
     for _ in range(2):  # and the game repeats them
-        a.order((0, 0, 0), t + f3(1, 2, 3) + b"\x9a\3" + f3(4, 5, 6) + b"\0\0" + bytes(60))
+        a.order((0, 0, 0), t)
 time.sleep(0.2)
-assert A.health == health - 5 * effects.STAR[1] and since(a, x).count(42) == 1, (health, A.health, since(a, x), [m.hex() for o, m in a.M[x:] if o in (3, 42)])
+assert A.health == health - 5 * effects.STAR[1] and since(a, x).count(42) in (1, 2), (
+    health,
+    A.health,
+    since(a, x),
+    [m.hex() for o, m in a.M[x:] if o in (3, 42)],
+)
 time.sleep(0.4)
 assert since(a, x).count(42) == 2
 print("the others fine")

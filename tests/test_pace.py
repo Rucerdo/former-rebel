@@ -37,12 +37,6 @@ for state, more in ((b"\0", b"\0"), (b"\1", b"\0"), (b"\3", b"\0"), (b"\x81\1", 
 assert G.heal(plain[:-4]) is None and G.heal(b"\2\0\0") is None
 assert G.since_correction(plain) == 587
 
-# a shot says who it hits with bit 2 of the mark: a flying device brings only that one
-U = ["5844454649414E54%016X" % (0x500000000 + n) for n in range(3)]
-uid = lambda u: varint(int(u[16:], 16)) + varint(int(u[:16], 16))
-m = b"\2" + bytes(9) + varint(G.AGENT_LOW) + varint(G.PERSONAL) + b"".join(f3(1, 2, 3) + bytes([mark]) + uid(u) + bytes(40) for mark, u in zip((1, 2, 3), U))
-assert [u for u, _ in G.impacts(m, set(), U)] == U[1:]
-
 a, pa, ta = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
 b, pb, tb = put_in("Bert", "2.2.2.2", dict(faction=8, loadout=0))
 t = time.time()

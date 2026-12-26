@@ -17,7 +17,7 @@ from server.zstd_stream import Decoder, Encoder
 
 CONNECTION_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
 
-from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, mvp, passives, profiles, room, scripts, skills, weapons
+from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, mvp, passives, profiles, room, scripts, shots, skills, weapons
 from server.announcer import Announcer, Medals, Voice
 from server.bots import STREAKS, Human, mounted_weapon, op24, op437
 from server.doors import Doors
@@ -211,36 +211,31 @@ def ultra_script():
 BLOW, HIDDEN_BLADE, REACH = 70, 140, 2.25  # damage of the melee attack, of the slow one of the Assassins, and metres it reaches
 TORSO = "0000000312743AFF84B8EF74504F4CAB"
 EMOJIS = "77CAF215622A9CE80002F95881685FAF"  # the emojis that everybody has, for the buttons of the death screen
-HEAD = varint(0x2FC88BF3E) + varint(0x84B8EF74504F4CAB)  # area of the body that comes with the impact (torso = ...0312743AFF)
+HEAD = "84B8EF74504F4CAB00000002FC88BF3E"  # area of the body that comes with the impact (torso = ...0312743AFF)
 RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
 TERM = float(os.environ.get("FR_TERM", "8"))  # if F is not pressed, back on their own this many seconds after dying, as in the original game
 AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapon and setting its ammo
 REGENERATES = float(os.environ.get("FR_REGENERATE", "4"))  # seconds without damage before healing starts (0 = never)
 
 
-def impacts(m, shots, A, crossed=None):
-    """Bullet impacts: they go inside the op2 order of the shot, which the game sends several times (shots = those already counted).
-    After the player and the shot counter comes the list of agents crossed by the bullet. The mark before the UID has two bits: 1 = crosses its volume (alone, also a corpse),
-    2 = hits it, and then the area comes after. A person who is hit has both; a flying device, only the second.
-    A = UIDs of the agents that can be hit. Returns [(uid, bytes of the area)]
+def impacts(m, counted, A, crossed=None):
+    """What the bullets of an op2 hit: [(uid of the agent, shot, bullets in the body, bullets in the head)], once for each agent and shot.
+    The game sends each shot several times, each time with more behind it: counted = the shots already seen. A = UIDs of the agents that can be hit.
     crossed(uid, origin, end) = whether the bullet goes through that device: when the game only says that it passes near one, the server has to find out"""
-    k = m.find(varint(AGENT_LOW) + varint(PERSONAL))
-    if len(m) < 100 or k < 0 or m[k:-1] in shots:
-        return []
-    shots.add(m[k:-1])
     o = []
-    ray = crossed and room.read_shot(m)
-    for u in A:
-        b = varint(int(u[16:], 16)) + varint(int(u[:16], 16))
-        n = len(o)
-        i = m.find(b)
-        while i >= 0:
-            z = m[i + len(b) : i + len(b) + 40]
-            if i and m[i - 1] in (2, 3):
-                o.append((u, z))
-            i = m.find(b, i + 1)
-        if ray and len(o) == n and b in m and crossed(u, ray[1], ray[2]):
-            o.append((u, b""))
+    for s in shots.read(m):
+        if s.key in counted:
+            continue
+        counted.add(s.key)
+        hits = {}
+        for L in s.bullets():
+            touched = {t.hit: t for t in L if t.hit in A}
+            for u in {t.volume for t in L if t.volume in A} - {*touched} if crossed else ():
+                if crossed(u, s.origin, L[-1].end):
+                    touched[u] = None
+            for u, t in touched.items():
+                hits.setdefault(u, [0, 0])[bool(t) and HEAD in (t.material, t.area)] += 1
+        o += [(u, s, *n) for u, n in hits.items()]
     return o
 
 
@@ -483,7 +478,7 @@ def _session(conn, log, pu, h, S):
         send(26, b"\0\1" + uid, "op26 what the ability runs")
         return i
 
-    shots = set()  # impacts already counted
+    fired_ones = set()  # impacts already counted
     noise = [0]  # when a shot of the player will be heard again
     charge = h.ultra = Ultra(send, lambda: pending.insert(0, (0, ultra_script())), lambda: S.mode, lambda t: log(f"[GAME] {t}"))
     hand = [None]  # weapon in the hand
@@ -1133,16 +1128,17 @@ def _session(conn, log, pu, h, S):
                 rv.heard(h.team, h.pos())
                 con = weapon_of_shot(m)
                 passives.silenced(con, carries(con)) or S.minimap.shot(h.u)
-            for u, zone in impacts(m, shots, rv.targets(h.team) | ef.targets(S.ap, h.team), lambda u, a, b: ef.crossed(u, S.ap, a, b)):
-                head_bytes = HEAD in zone and not rv.passives.helmet(u)
-                con = weapon_of_shot(m)
+            for u, s, body, head in impacts(m, fired_ones, rv.targets(h.team) | ef.targets(S.ap, h.team), lambda u, a, b: ef.crossed(u, S.ap, a, b)):
+                if head and rv.passives.helmet(u):
+                    body, head = body + head, 0
+                con = s.weapon
                 q = reader() if reader else None
                 p = next((b.pos for b in rv.L if b.u == u), None) or next((b.pos() for b in S.H if b.u == u), None)
                 d = math.dist(p, q) if p and q else 0
                 if h.faction == passives.CLEANERS:
                     d /= passives.SHORTER
-                n = effects.STAR[0] if con == KILLSTAR else attachments.damage(con, carries(con), d, head_bytes)
-                blow(u, n, "head" if head_bytes else "body", con, (room.read_shot(m) or [None] * 3)[2])
+                n = effects.STAR[0] if con == KILLSTAR else sum(k * attachments.damage(con, carries(con), d, x) for k, x in ((body, False), (head, True)))
+                blow(u, n, "head" if head > body else "body", con, s.end)  # the pellets of a shotgun, all in one blow
                 rv.passives.lights(h, u, con)
             t = menus.faction(m)
             if t:

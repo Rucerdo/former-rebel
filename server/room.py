@@ -17,7 +17,7 @@ import traceback
 import types
 
 import paths
-from server import admin, attachments, equipment, modes, mvp, passives, sight, tables, weapons
+from server import admin, attachments, equipment, modes, mvp, passives, shots, sight, tables, weapons
 from server.bot_moves import EVERY
 from server.bots import AGENT, ANNOUNCER, FAC, MATERIAL, Bot, Bots, mounted_weapon, op26, op27, op32, op153, shot, zz
 from server.effects import HOLD, SHEET, Effects
@@ -129,23 +129,10 @@ def read_order(m):
         return None
 
 
-def read_shot(m):
-    """(model of the weapon, origin, impact, key) of the shot action of an op2, or None. The game repeats it until the acknowledgement: count each key once"""
-    k = m.find(SELF)
-    i = m.find(b"\x81\x32", max(k, 0))
-    if k < 0 or i < 0:
-        return None
-    try:
-        p = k + len(SELF)
-        for _ in range(3):
-            lo, p = rd_varint(m, p)  # instance and low half of the model
-        hi, p = rd_varint(m, p)
-        a = struct.unpack_from("<3f", m, i + 2)
-        _, p = rd_varint(m, i + 14)
-        b = struct.unpack_from("<3f", m, p)
-    except (IndexError, struct.error):
-        return None
-    return (f"{hi:016X}{lo:016X}", a, b, bytes(m[k : i + 26])) if all(abs(x) < 1e5 for x in a + b) else None
+def read_shot(m, counted=()):
+    """(model of the weapon, origin, impact, key) of the shot action of an op2, or None. The game repeats it until the acknowledgement: count each key once (counted = those already seen)"""
+    s = next((s for s in shots.read(m) if s.key not in counted), None)
+    return s and (s.weapon, s.origin, s.end, s.key)
 
 
 WIELD = re.compile(rb"\x07([\x00-\x7f]|[\x80-\xff][\x00-\x7f])\x02\x00" + re.escape(SELF))
@@ -306,8 +293,7 @@ class Double:
         u = read_weapon(m)
         if u and u != self.weapon and u in attachments.WEAPONS:
             self.carries(u, fitted(u))
-        t = read_shot(m)
-        t = t if t and t[3] not in self.shots else None
+        t = read_shot(m, self.shots)
         o = read_order(m)
         G = [g for g in read_gestures(m, o[3]) if g not in self.gestures] if o else []
         now = first_clock(m)

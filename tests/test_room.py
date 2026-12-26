@@ -21,7 +21,7 @@ from server import equipment as ER
 from server import game_server as G
 from server import modes, room, weapons
 from server.proxy import rd_varint, varint
-from tests.pretend_player import SELF, R, f3, misread, put_in
+from tests.pretend_player import SELF, R, fires, misread, put_in
 
 a, pa, ta = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
 S = room._S
@@ -69,29 +69,7 @@ assert A.double.weapon == PIS and any(o == 153 for o, _ in b.M[x:])
 print("jump and weapon change fine")
 # Ann shoots Bert dead
 M4 = weapons.M4
-thread = ER.uid_wire
-
-
-def shot(k, u):
-    return (
-        b"\1\x0c"
-        + varint(64 + k)
-        + SELF
-        + varint(7)
-        + varint(9)
-        + thread(M4)
-        + b"\0\1\x0a"
-        + bytes([k])
-        + b"\x36\1\x81\x32"
-        + f3(1, 2, 3)
-        + b"\x9a\3"
-        + f3(4, 5, 6)
-        + b"\2\0"
-        + b"\3"
-        + thread(u)
-        + bytes(60)
-    )
-
+shot = lambda k, u: fires(M4, k, [((4, 5, 6), u, False)])
 
 while S.pvp.stage != 11:
     time.sleep(0.1)
