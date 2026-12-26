@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.6
+
+Press **Install** once after updating: the library that goes in the game folder has changed.
+
+- **Weapons and characters are there from the start.** The game used to read each one from the disk when somebody took it out for the first time, and again each character at every respawn. Now it gets them ready while the match loads.
+- **Gun Game: the next weapon is in your hands at once**, and it shoots at once. Before, your hands were empty for a moment at every level.
+
 ## 0.1.5
 
 There is no need to press **Install** again if you come from 0.1.3 or 0.1.4.
