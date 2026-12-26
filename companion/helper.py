@@ -15,6 +15,7 @@ import time
 import paths
 from companion.prepare import ORDERS
 from companion.signs import INSIDE, NEAR, NOTICE
+from companion.voice import Voice
 
 NAMES_FILE = paths.state("names.json")
 SCRIPTS = {"faction": 2, "respawn_button": 1, "team": 1}  # script -> how many whole numbers it takes
@@ -42,6 +43,7 @@ class Helper:
         self.failures = 0
         self.pause = 0
         self.signs = False
+        self.voice = Voice(lambda: paths.load_json(paths.state("launcher.json"), {}).get("voice") or 0)
 
     def send_to(self, **d):
         try:
@@ -108,6 +110,8 @@ class Helper:
             with open(NOTICE, "w", encoding="utf-8") as f:
                 f.write(str(d["notice"])[:120])
             log_line("NOTICE", str(d["notice"])[:120])
+        if "voice" in d:
+            self.voice.say(str(d["voice"]))
         if isinstance(d.get("career"), dict):
             self.adds_up(d["career"])
         if d.get("script") in SCRIPTS:

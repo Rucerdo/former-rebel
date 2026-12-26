@@ -20,6 +20,10 @@
 
 **BattleCat**, another community project that brings the game back. Playing on their version, we found improvements for ours, in gameplay and in network code. Thank you!
 
+## Downloaded only if the player asks for it
+
+**WARLORD - Video Game Announcer**, by VoiceBosch, from [OpenGameArt](https://opengameart.org/content/warlord-video-game-announcer), licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It is the voice of the announcer of the kills. This project does not include it: the launcher downloads thirteen of its lines from that page, and plays them at the volume that is chosen, with no other change.
+
 ## Downloaded by the installer
 
 From PyPI, each under its own licence: capstone, cryptography, lz4, numpy, pillow, unicorn, zstandard, and the Zig compiler (`ziglang`), which is erased after building the library.

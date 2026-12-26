@@ -558,6 +558,8 @@ class Room:
     def signs(self, u, what):
         """a sign on their screen, in the language of their launcher"""
         h = self.rv.human(u)
+        if h and h.voice and what == "last":
+            h.voice.say("last_one")
         h and h.pu.send_to(sign=what)
 
     def share_out(self):

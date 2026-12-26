@@ -58,6 +58,8 @@ def back(c, h):
 S, (a, pa, _), (b, pb, _), A, B = enters()
 assert S.zones.RULES == "gungame" and len({A.team, B.team, *(x.team for x in S.rv.L)}) == 5
 wait(lambda: given(a, LADDER[0]) and given(b, LADDER[0]))
+heard = {"Ann": [], "Bert": []}
+A.voice.say, B.voice.say = heard["Ann"].append, heard["Bert"].append
 assert not given(a, LADDER[1])
 with S.k:
     S.rv.yours(S.rv.L[0].u, 500, LADDER[0], who=A)
@@ -68,6 +70,7 @@ with S.k:
     S.rv.yours(B.u, 500, LADDER[1], who=A)
 back(b, B)
 wait(lambda: given(b, LADDER[0], n))  # whoever falls comes back with theirs
+assert heard["Ann"][:2] == ["first_blood", "double_kill"] and not heard["Bert"], heard
 assert S.zones.level(A.u) == 2 and S.pvp.seen(A)[0] == 2 and S.pvp.seen(B) == [0, 2]
 for c in (a, b):
     bad, n, _ = misread(c)

@@ -10,7 +10,7 @@ import time
 from concurrent import futures
 
 import paths
-from companion import career
+from companion import career, voice
 from launcher import assets, i18n, install, session, update, window
 from launcher.i18n import t
 from launcher.window import UserError
@@ -41,6 +41,9 @@ def _catalogue(language, pictures):
     return catalogue.everything(pictures.__contains__ if pictures else lambda name: False)
 
 
+VOLUMES = (0, 30, 60, 100)  # of the announcer
+
+
 class Api:
     changed = restart = staticmethod(lambda: None)
 
@@ -49,6 +52,7 @@ class Api:
         self.session = session.Session(lambda: self.changed())
         self.task = dict(busy=False, text="", error=False)
         self._steps = None
+        self.voice = voice.Voice(lambda: session.settings()["voice"])
         self.leaving = ""  # what the page says while another process takes over
         self.lock = threading.RLock()
         self._read_game()
@@ -153,6 +157,30 @@ class Api:
         self._want_pictures(on)
         self.changed()
 
+    def do_voice(self, d):
+        """volume of the announcer. The first time that it is wanted, its lines are downloaded from the page of their author"""
+        volume = d.get("volume")
+        if volume not in VOLUMES:
+            raise UserError("error.range")
+
+        def keep():
+            session.save(session.settings() | dict(voice=volume))
+            self.voice.say("double_kill")  # to hear how it is
+            self.changed()
+
+        def work(tell):
+            tell(t("voice.downloading"))
+            try:
+                voice.download()
+            except voice.Failure as e:
+                raise RuntimeError(t(str(e))) from e
+            keep()
+            tell("")
+
+        if volume and voice.missing():
+            return self._start(work)
+        keep()
+
     def do_restore(self, d):
         self._start(lambda tell: tell(t("install.restored", n=install.restore(paths.game()))))
 
@@ -212,6 +240,7 @@ class Api:
             settings=session.settings(),
             looked=self.assets.tried.is_set(),
             pictures=bool(self.assets.pictures),
+            credit=voice.CREDIT,
             problem=self.assets.problem,
             version=self.version,
             leaving=self.leaving,

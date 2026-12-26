@@ -279,7 +279,7 @@ class Human:
         self.attacker = None
         self.hit_by = None  # until it is told to their game: (who, weapon, from where, whether it is a burn)
         self.touched = {}  # where whoever just hit them is; who hit them and when
-        self.announcer = self.medals = self.ultra = None
+        self.announcer = self.medals = self.ultra = self.voice = None
         self.hidden = lambda bot: False
         self.faction = None
         self.clock = lambda others=False: 1  # one that their game, or those of the others, has not seen yet
@@ -1012,6 +1012,8 @@ class Bots:
                 h.announcer.zero()
             if h.medals:
                 h.medals.zero()
+            if h.voice:
+                h.voice.zero()
             if h.ultra:
                 h.ultra.zero()
 
@@ -1115,6 +1117,13 @@ class Bots:
                     m and h.is_mine[1],
                     h.streak + 1 if m else 0,
                 )
+            if h.voice and h is v:
+                h.voice.dies(killer)
+            if h.voice and h is k and killer != dies:
+                d = math.dist(where, h.pos() or where) if where and not h.is_mine[2] else None
+                h.voice.kill(dies, h.streak + 1, d, h.is_mine[1], h.is_mine[3])
+            elif h.voice:
+                h.voice.other()
         if k:
             k.streak += 1
             if k.is_mine[3] and hasattr(k, "ef"):

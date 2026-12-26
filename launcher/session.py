@@ -41,6 +41,7 @@ DEFAULTS = dict(
     avatar="",
     updates=True,
     random_map=False,  # another one of the mode each time they play
+    voice=0,  # volume of the announcer of the kills (companion/voice.py); 0 = none, and then it is not even downloaded
     pictures=True,  # said on the page of the installation, with the room they take
 )
 

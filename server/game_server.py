@@ -18,7 +18,7 @@ from server.zstd_stream import Decoder, Encoder
 CONNECTION_ID = bytes.fromhex("00112233445566778899aabbccddeeff")
 
 from server import attachments, bridge, cosmetics, devices, effects, equipment, loadouts, modes, mvp, passives, profiles, room, scripts, skills, weapons
-from server.announcer import Announcer, Medals
+from server.announcer import Announcer, Medals, Voice
 from server.bots import STREAKS, Human, mounted_weapon, op24, op437
 from server.doors import Doors
 from server.effects import GRENADE, KILLSTAR, M79, SAW
@@ -666,6 +666,7 @@ def _session(conn, log, pu, h, S):
     h.spends = spends
     h.posture = posture
     h.announcer, h.medals = Announcer(send), Medals(send, uid_table)
+    h.voice = Voice(lambda what: pu.send_to(voice=what))
     with S.k:
         ef = h.ef = S.effects(h, h)
         h.hidden = ef.hidden

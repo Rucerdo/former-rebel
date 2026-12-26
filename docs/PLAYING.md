@@ -68,6 +68,22 @@ To play on a server opened on your own computer, use the address shown in its **
 
 These are the default keys of the game.
 
+## The announcer
+
+On the **Installation** page of the launcher you can turn on a voice that announces your kills. It is off until you choose a volume; the first time, the launcher downloads it (5 MB) from the page of its author, [VoiceBosch](https://opengameart.org/content/warlord-video-game-announcer). It sounds over the game, only for you.
+
+To use your own sounds, put them in the folder `state/sounds` as 16-bit `.wav` files with these names. Those you do not put keep the voice of the launcher.
+
+| File | When |
+|---|---|
+| `first_blood` | The first kill of the match is yours |
+| `double_kill`, `triple_kill`, `multi_kill`, `monster_kill` | Two, three, four, and five or more, each within 4 seconds of the one before |
+| `rampage`, `dominating`, `unstoppable` | 5, 10 and 15 kills without dying; the last one again every five |
+| `humiliation` | A melee kill |
+| `revenge` | The one who brought you down last |
+| `headshot`, `longshot` | In the head; from more than 30 metres |
+| `last_one` | You are the last survivor in Infected |
+
 ## If something goes wrong
 
 | What happens | What to do |

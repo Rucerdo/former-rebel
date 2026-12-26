@@ -90,6 +90,47 @@ def op19(i, category, tries=1):
     return b"\1" + varint(i) + b"\0" + varint(i) + b"\5" + zz(1) + zz(0) + zz(0) + zz(category) + zz(tries) + b"\0"
 
 
+AT_ONCE = {2: "double_kill", 3: "triple_kill", 4: "multi_kill"}  # and from 5 on, "monster_kill"
+ROWS = {5: "rampage", 10: "dominating"}  # without dying; from 15 on, "unstoppable" every five
+
+
+class Voice:
+    """the announcer of the player's kills: which line of companion/voice.py deserves each one. say(name) tells it to their launcher"""
+
+    def __init__(self, say, watch=time.time):
+        self.say, self.watch = say, watch
+        self.zero()
+
+    def zero(self):
+        self.first = False
+        self.n, self.last = 0, -99
+        self.owed = None  # who brought them down last
+
+    def dies(self, killer):
+        self.owed = killer
+        self.n = 0
+
+    def other(self):
+        """somebody else has killed"""
+        self.first = True
+
+    def kill(self, dies, streak, dist=None, head=False, melee=False):
+        t = self.watch()
+        self.n = self.n + 1 if t - self.last < IN_A_ROW else 1
+        self.last = t
+        at_once = AT_ONCE.get(self.n, "monster_kill") if self.n > 1 else None
+        row = ROWS.get(streak) or ("unstoppable" if streak >= 15 and streak % 5 == 0 else None)
+        L = [x for x in (None if self.first else "first_blood", at_once, row) if x]
+        if not L:  # only one of the small ones, and only when there is nothing better to say
+            back = self.owed is not None and self.owed == dies
+            L = ["humiliation" if melee else "revenge" if back else "headshot" if head else "longshot" if dist is not None and dist > FAR else None]
+        self.first = True
+        if self.owed == dies:
+            self.owed = None
+        for x in L[-2:]:
+            x and self.say(x)
+
+
 FAR, NEAR, IN_A_ROW = 30, 4, 4  # metres of "Longshot" (>30, from the game) and "Point blank", and seconds between two kills for "Multikill" (own values)
 
 

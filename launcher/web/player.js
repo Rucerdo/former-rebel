@@ -703,16 +703,22 @@ function install(place) {
   };
   const button = (kind, action, text, disabled = off) => h('button.' + kind, { disabled, onclick: action }, t(text));
 
-  const { updates, pictures } = S.settings;
+  const { updates, pictures, voice } = S.settings;
   const withPictures = [
     [false, t('pictures.without')],
     [true, t('pictures.with')],
+  ];
+  const volumes = [
+    [0, t('voice.off')],
+    [30, t('voice.low')],
+    [60, t('voice.medium')],
+    [100, t('voice.high')],
   ];
   const whenToLook = [
     [true, t('update.on_opening')],
     [false, t('update.never')],
   ];
-  put($('.intro', place), [ready, task, found, off, !!C, problem, updates, pictures], () => [
+  put($('.intro', place), [ready, task, found, off, !!C, problem, updates, pictures, voice], () => [
     h('h1', {}, t(ready ? 'install.title_ready' : 'install.title')),
     h('p', {}, t(ready ? 'install.about_ready' : found ? 'install.about_found' : 'install.about')),
     h(
@@ -735,8 +741,13 @@ function install(place) {
           t('update.look'),
           select(whenToLook, updates, (v) => ask('settings', { updates: v }), { off: task.busy, label: t('update.look') }),
         ),
+      field(
+        t('voice.title'),
+        select(volumes, voice, (volume) => ask('voice', { volume }).then(draw), { off: task.busy, label: t('voice.title') }),
+      ),
     ),
     !ready && pictures && h('p.note', {}, t('pictures.note')),
+    h('p.note', {}, t(voice ? 'voice.credit' : 'voice.about', { credit: S.credit })),
     h('p.version', {}, [S.version && t('update.version', { version: S.version }) + '. ', t('install.unofficial')]),
   ]);
   const step = (x) =>
