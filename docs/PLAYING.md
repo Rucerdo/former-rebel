@@ -28,12 +28,15 @@ When there is a new version, the launcher shows it at the top. Press it to see w
 
 With the match open, skins and outfits change at once; weapons, attachments and faction, when you respawn. **Change match** moves to another mode or map without restarting; for some maps the game closes and opens again by itself, and the launcher says so before.
 
+With **Random map**, each match is on a different one, without loading the game again. If you play on your own against bots, the next match begins right after the best player is shown; press **F** to go on at once.
+
 ### Cheats
 
-In **Play**, for matches on your own computer against bots. Both are off until you choose them, and they count from the next match you start.
+In **Play**, for matches on your own computer against bots. They are off until you choose them, and they count from the next match you start.
 
 - **Magazine → Never runs out:** it fills up by itself before you have to reload.
 - **Damage you take:** 75 %, 50 %, 25 % or none.
+- **Speed:** 1.25, 1.5 or 2 times faster.
 
 They never work on somebody's server, nor on one that you open for others.
 

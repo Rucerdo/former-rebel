@@ -238,6 +238,8 @@ TERM = float(os.environ.get("FR_TERM", "8"))  # if F is not pressed, back on the
 # cheats, only for a match on one's own: the launcher does not give them to a server where others can join
 ENDLESS = os.environ.get("FR_ENDLESS") == "1"  # the magazine is filled up before it runs out
 HARM = float(os.environ.get("FR_HARM", "1"))  # part of the damage that the player takes
+SPEED = float(os.environ.get("FR_SPEED", "1"))  # how many times faster they go
+FASTER = "4F5DDEA252D943B90000077FA24C5A93"  # attribute of the game that adds to the speed: 0.25 = a quarter more
 AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapon and setting its ammo
 REGENERATES = float(os.environ.get("FR_REGENERATE", "4"))  # seconds without damage before healing starts (0 = never)
 
@@ -342,6 +344,11 @@ def impact(m):
     lo, q = rd_varint(m, p + 164)
     hi, _ = rd_varint(m, q)
     return f"{hi:016X}{lo:016X}", struct.unpack_from("<3f", m, p + 48)
+
+
+def attribute_of(i, more):
+    """op17: so much more of the attribute i of the table"""
+    return b"\2\1\0\0\1" + varint(i) + struct.pack("<f", more)
 
 
 def ammo_of(i, n):
@@ -1316,6 +1323,7 @@ def _session(conn, log, pu, h, S):
                 if not ready:
                     show_own()
                     passive.wear(h.faction, AGENT)
+                    SPEED > 1 and send(17, attribute_of(ef.paint.put(FASTER)[0], SPEED - 1), f"op17 speed x{SPEED:g}")
                     send(513, varint(AGENT) + varint(ef.paint.put(EMOJIS)[0]), "op513 emojis for the death screen")
                     i = uid_table()
                     send(26, op26([SIDE]), "op26 side")

@@ -105,7 +105,8 @@ Environment variables, all optional. The usual ones have a place in the windows.
 | `FR_COOLDOWN`, `FR_RESPAWN` | Seconds of the abilities and the respawn |
 | `FR_GRENADE_COOLDOWN` | Seconds until everybody has another grenade. Without it, as in the game: on respawning |
 | `FR_ULTRA` | Seconds for the ultra to fill by just waiting (0 = always full). Without it, only as in the game: kills, assists and the objective |
-| `FR_ENDLESS=1`, `FR_HARM` | The cheats: the magazine that never runs out, and how much of the damage reaches the players (from 0 to 1). The launcher only sets them for a match on this computer |
+| `FR_RANDOM_MAP=1` | Another map in each match, among those that need no new loading |
+| `FR_ENDLESS=1`, `FR_HARM`, `FR_SPEED` | The cheats: the magazine that never runs out, how much of the damage reaches the players (from 0 to 1), and how many times faster they go. The launcher only sets them for a match on this computer |
 | `FR_SCENERY=light` | Leaves out the scenery the game keeps for good graphics cards |
 | `FR_IMAGE` | Only for the tests that run the game's own code: a file with its whole program as it is in memory. The project neither makes it nor needs it |
 | `FR_WINDOW_TEST=1` | The launchers print their address instead of opening a window |

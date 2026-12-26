@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.8
+
+There is no need to press **Install** again if you come from 0.1.7.
+
+- **The match no longer cuts with DELTA-08 when a bot throws a device while it turns.** The game leaves the match if something appears with an angle beyond half a turn, and bots could go a little over it.
+- **A broken device stops at once** (#11). The turret went on standing, and shooting, after "Turret destroyed". Now the game draws how each device breaks, and it is gone.
+- **Bots stay out of the walls** (#11). The map that they walk by goes into some of them: now they go round, also in a fight.
+- **Another map in each match** (#9), with **Random map** in **Play**. The game does not load again.
+- **Nobody waits alone** (#9). Playing on your own, the next match begins after the scene of the best player, without the screen with the cards over an empty place; **F** goes on at once.
+- **The Play page uses the width of the window** (#9): modes on one side and options on the other, without scrolling.
+- **A new cheat: speed** (#10), 1.25, 1.5 or 2 times faster. As the others, only for matches on your own computer.
+
 ## 0.1.7
 
 Press **Install** once after updating: the library that goes in the game folder has changed.

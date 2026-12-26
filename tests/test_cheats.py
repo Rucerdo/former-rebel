@@ -1,10 +1,11 @@
-"""The cheats of a match on one's own, without the game: the magazine is filled up before it runs out, and the damage arrives reduced."""
+"""The cheats of a match on one's own, without the game: the magazine is filled up before it runs out, the damage arrives reduced and they go faster."""
 
 import os
+import struct
 import time
 
 os.environ.update(FR_RIVALS="1", FR_ALLIES="0", FR_BOTS_DELAY="60", FR_PREPARES="0", FR_MODE="deathmatch", FR_MAP="midway", FR_BOT_ABILITIES="0")
-os.environ.update(FR_ENDLESS="1", FR_HARM="0.25", FR_REGENERATE="0")
+os.environ.update(FR_ENDLESS="1", FR_HARM="0.25", FR_SPEED="1.5", FR_REGENERATE="0")
 from server import attachments, room
 from server import game_server as G
 from server.bots import op437
@@ -47,6 +48,8 @@ G.HARM = 0
 with S.k:
     A.wound(500)
 assert A.health == 89 and A.lives()
+faster = [m for o, m in a.M if o == 17 and m[:5] == b"\2\1\0\0\1"]
+assert len(faster) == 1 and faster[0].endswith(struct.pack("<f", 0.5))
 bad, n, _ = misread(a)
 assert not bad and n > 20, bad[:4]
 print("good")

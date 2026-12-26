@@ -1777,10 +1777,10 @@ body.cut::after {
     padding: 9px 14px;
   }
   .p-play .options {
-    gap: 4px 12px;
+    gap: 2px 12px;
   }
   .p-play .options :is(select, .counter button) {
-    height: 30px;
+    height: 27px;
   }
   .p-play .options p span {
     display: none;
