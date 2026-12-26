@@ -19,6 +19,7 @@ os.environ.update(
 )
 
 from server import bridge, replay, room
+from server.bots import op3
 from server.match_state import IN_GAME
 from server.proxy import rd_varint
 from tests.pretend_player import R, put_in
@@ -35,7 +36,7 @@ def put(a, b):
 read = lambda a, n: bytes(memory.get(a + k, 0) for k in range(n))
 process = types.ModuleType("companion.process")
 process.B, process.write, process.rd = BASE, put, read
-process.d = process.q = process.client = process.ror = process.M = None
+process.alive = process.d = process.q = process.client = process.ror = process.M = None
 sys.modules["companion.process"] = process  # the real one looks for the open game
 from companion import repetition as C
 
@@ -76,6 +77,11 @@ assert C.moves(MANAGER, BASE, (10, 20, 30), read, put) == 1
 assert [struct.unpack("<3f", read(a + 0x40 + C.PLACE, 12)) for a in young[:2]] == [(11, 22, 33), (4, 5, 6)]
 
 
+for turn in range(-31, 32):
+    at, heading = replay.place(op3(300, 5, 160, (1, 2, 3), turn / 10, 2, 100))
+    assert at == (1, 2, 3) and abs(heading - turn / 10) < 0.001 and replay.place(op3(300, 5, 160, (1, 2, 3), turn / 10 + 6.2832, 2, 100))[1] <= 3.1416, turn
+
+
 def watched(*states):
     L, now = list(states), [0]
 
@@ -99,6 +105,7 @@ def wait(f, seconds=20):
 scripts = []
 bridge.Bridge.script = lambda pu, *x: scripts.append(x)
 a, pa, ta = put_in("Ann", "1.1.1.1", dict(faction=2, loadout=0))
+assert not pa.replays, "off unless FR_REPEATS says so"
 pa.replays = True
 S = room._S
 wait(lambda: S.pvp.stage == IN_GAME and S.H and S.H[0].lives())
@@ -154,6 +161,7 @@ who = [rd_varint(m, 16)[0] for m in L]
 assert replay.SELF in who and enemy.i in who and A.i not in who and len(set(who)) == len(who), who
 asked = [x for x in scripts if x[:2] == ("repetition", 2)]
 assert len(asked) == 1 and all(abs(x - 100000) < 2000 for x in asked[0][2:]) and ("respawn_button", 0) not in scripts, scripts
+assert all(-3.1416 < struct.unpack_from("<f", m, 12)[0] < 3.1416 for m in L), "the game leaves the match with any other heading"
 x, y, z = struct.unpack_from("<3f", next(m for m in L if rd_varint(m, 16)[0] == replay.SELF))
 assert abs(x - A.pos()[0]) < 8 and abs(y - A.pos()[1]) < 1
 moves(1.5)

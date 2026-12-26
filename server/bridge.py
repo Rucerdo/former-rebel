@@ -26,6 +26,8 @@ LIVING = {}
 IN_MATCH = {}
 _C = threading.Condition()
 
+REPEATS = os.environ.get("FR_REPEATS") == "1"  # the repetition of a death (replay.py): off until it has been seen working in the game
+
 
 class Bridge:
     """Called like a position reader: bridge() = position or None; .look in radians"""
@@ -39,7 +41,7 @@ class Bridge:
         self.local = ip == "127.0.0.1" and not STRICT
         self._k = threading.Lock()
         h = hello or {}
-        self.replays = h.get("replays") == 1  # its helper knows how to look after the repetition of a death
+        self.replays = REPEATS and h.get("replays") == 1  # its helper knows how to look after the repetition of a death
         n = h.get("title")
         n = "".join(c for c in n if c.isprintable())[:20].strip() if isinstance(n, str) else ""
         self.profiles = PlayerProfile(h.get("selection"), h.get("loadouts"), n or "Player", self.send_to)

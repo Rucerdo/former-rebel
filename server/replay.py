@@ -80,13 +80,13 @@ def body(b, dead, pos, yaw, number):
 
 
 def place(b):
-    """(position, heading) of an op3"""
+    """(position, heading) of an op3. The heading goes from -pi to pi: with any other the game rejects the op32 and leaves the match"""
     _, p = rd_varint(b, 0)
     _, p = rd_varint(b, p + 3)
     _, p = rd_varint(b, p + 1)
     for _ in range(4):
         _, p = rd_varint(b, p)
-    heading = struct.unpack_from("<H", b, p)[0] * math.pi / 32768
+    heading = struct.unpack_from("<h", b, p)[0] * math.pi / 32768
     p += 2
     for _ in range(2):
         _, p = rd_varint(b, p)

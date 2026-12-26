@@ -9,7 +9,7 @@ import struct
 import sys
 import time
 
-from companion.process import B, d, q, rd, write
+from companion.process import B, alive, d, q, rd, write
 from companion.respawn_button import manager, set_killcam
 
 STARTS, ENDS = 6, 14  # seconds from the death: what it may take to start, and to end
@@ -107,4 +107,5 @@ if __name__ == "__main__":
                 print(f"repetition: {out} messages left out, {n} orders of their own, {len(queue(M, rd)[3])} to play", flush=True)
             print("repetition:", watch(lambda: d(M + 0x30)), flush=True)
         finally:
-            set_killcam(0)
+            if alive():
+                set_killcam(0)
