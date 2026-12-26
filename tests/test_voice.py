@@ -1,6 +1,7 @@
 """The announcer of the kills: which line deserves each one (server/announcer.py), and downloading and playing them (companion/voice.py). Nothing goes over the network and nothing sounds."""
 
 import array
+import hashlib
 import io
 import os
 import tempfile
@@ -68,6 +69,13 @@ with tempfile.TemporaryDirectory() as folder:
     else:
         raise AssertionError("it was kept")
     assert not any(f for _, _, f in os.walk(folder))
+    known = voice.LINES
+    voice.LINES = {"headshot": ("a.wav", hashlib.sha256(b"a.wav").hexdigest())}
+    voice.download(str.encode)
+    assert not voice.missing()
+    with open(os.path.join(voice.PACK, "CREDIT.txt"), encoding="utf-8") as f:
+        assert "VoiceBosch" in f.read()
+    voice.LINES = known
     name = voice.LINES["headshot"][0]
     with open(os.path.join(voice.PACK, name), "wb") as f:
         f.write(wav(1000, -1000, 32767))

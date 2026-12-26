@@ -77,7 +77,7 @@ These are the default keys of the game.
 
 ## The announcer
 
-On the **Installation** page of the launcher you can turn on a voice that announces your kills. It is off until you choose a volume; the first time, the launcher downloads it (5 MB) from the page of its author, [VoiceBosch](https://opengameart.org/content/warlord-video-game-announcer). It sounds over the game, only for you.
+On the **Installation** page of the launcher you can turn on a voice that announces your kills. It is off until you choose a volume; the first time, the launcher downloads it (5 MB) from the page of its author, [VoiceBosch](https://opengameart.org/content/warlord-video-game-announcer), who shares it under the licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It sounds over the game, only for you.
 
 To use your own sounds, put them in the folder `state/sounds` as 16-bit `.wav` files with these names. Those you do not put keep the voice of the launcher.
 

@@ -14,6 +14,8 @@ This project comes from that affection and from nothing else. It is not a protes
 
 And to the **BattleCat** team, who are bringing the game back too. Playing on their version helped us find improvements for ours, in gameplay and in network code.
 
+The optional announcer is the voice of **VoiceBosch**, from the pack [WARLORD](https://opengameart.org/content/warlord-video-game-announcer), shared under the licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
 ## What you need
 
 - Windows 10 or 11, 64 bits.

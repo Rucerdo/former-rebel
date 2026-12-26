@@ -19,7 +19,11 @@ import paths
 FOLDER = paths.state("sounds")
 PACK = os.path.join(FOLDER, "warlord")
 CREDIT = "WARLORD, VoiceBosch (CC BY-SA 4.0)"
-PAGE = "https://opengameart.org/content/warlord-video-game-announcer"
+ABOUT = """WARLORD - Video Game Announcer, by VoiceBosch
+https://opengameart.org/content/warlord-video-game-announcer
+Licence: CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+These files are as their author published them. Whoever shares them has to keep this credit and this licence.
+"""
 SOURCE = "https://opengameart.org/sites/default/files/"
 LARGEST = 2 << 20
 # what happens: the line of the author's pack and its SHA-256
@@ -83,6 +87,8 @@ def download(get=_get):
     os.makedirs(PACK, exist_ok=True)
     with futures.ThreadPoolExecutor(3) as pool:
         list(pool.map(one, missing()))
+    with open(os.path.join(PACK, "CREDIT.txt"), "w", encoding="utf-8") as f:  # it goes wherever they go
+        f.write(ABOUT)
 
 
 def quieter(body, volume):
