@@ -211,6 +211,7 @@ def ultra_script():
 BLOW, HIDDEN_BLADE, REACH = 70, 140, 2.25  # damage of the melee attack, of the slow one of the Assassins, and metres it reaches
 TORSO = "0000000312743AFF84B8EF74504F4CAB"
 EMOJIS = "77CAF215622A9CE80002F95881685FAF"  # the emojis that everybody has, for the buttons of the death screen
+DEEP = 6  # metres under the lowest floor around at which somebody has fallen off the map
 HEAD = "84B8EF74504F4CAB00000002FC88BF3E"  # area of the body that comes with the impact (torso = ...0312743AFF)
 RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
 TERM = float(os.environ.get("FR_TERM", "8"))  # if F is not pressed, back on their own this many seconds after dying, as in the original game
@@ -230,7 +231,7 @@ def impacts(m, counted, A, crossed=None):
         hits = {}
         for L in s.bullets():
             touched = {t.hit: t for t in L if t.hit in A}
-            for u in {t.volume for t in L if t.volume in A} - {*touched} if crossed else ():
+            for u in {u for t in L for u in t.volumes if u in A} - {*touched} if crossed else ():
                 if crossed(u, s.origin, L[-1].end):
                     touched[u] = None
             for u, t in touched.items():
@@ -614,6 +615,32 @@ def _session(conn, log, pu, h, S):
         if ready:
             memory("respawn_button", 0)
             enqueue(fallen[0] + 1.2, renew)  # the game first drops the weapon you had
+
+    edge = [0, 0, None]  # when to look again whether they have fallen off the map, how many times in a row they had, and the last place where they had not
+
+    def off_the_map():
+        """whoever jumps off the map dies: under it there is another world, and there is no way back"""
+        t, p, nav = time.time(), h.pos(), S.rv.nav
+        if t < edge[0] or not p or not nav:
+            return
+        edge[0] = t + 0.2
+        if nav.under(p) < DEEP:
+            edge[1:] = 0, p
+            return
+        edge[1] += 1
+        if edge[1] < 3:  # just after a teleport the place read may still be another
+            return
+        log(f"[GAME] falls off the map at {[round(x) for x in p]}")
+        edge[1] = 0
+        if extra_j[0]:
+            put_extra(0)
+        b = order_health(0)
+        b and send(3, b, "op3 off the map: health 0")
+        h.streak = 0
+        falls()
+        S.zones.falls(h.u, h.team, edge[2] or spot[:3])  # what they carried stays where it can be picked up
+        scoreboard.kill(h.u, h.u, hand[0] or weapons.M4)
+        scoreboard.add_up(h.u, deaths=1)
 
     def healing(n):
         if not alive or death[0] or h.health >= HEALTH:
@@ -1007,6 +1034,8 @@ def _session(conn, log, pu, h, S):
             sustain()
         if alive and not tp and not death[0] and pvp.stage < ENDED and (store.seen or not store.active):
             arrives()
+        if alive and not tp and not death[0] and not store.active and pvp.stage < ENDED:
+            off_the_map()
         if pending and time.time() >= pending[0][0] and not pu.orders:
             r = cooldown(pending.pop(0)[1], uid_table(), uses)
             uses += 1
@@ -1140,6 +1169,8 @@ def _session(conn, log, pu, h, S):
                 n = effects.STAR[0] if con == KILLSTAR else sum(k * attachments.damage(con, carries(con), d, x) for k, x in ((body, False), (head, True)))
                 blow(u, n, "head" if head > body else "body", con, s.end)  # the pellets of a shotgun, all in one blow
                 rv.passives.lights(h, u, con)
+            while shots.UNREAD:
+                log(f"[GAME] a shot could not be read: {shots.UNREAD.pop().hex()}")
             t = menus.faction(m)
             if t:
                 log(f"[GAME] menu: {t}")

@@ -14,6 +14,7 @@ import paths
 
 DIR = paths.data("nav")
 C = 4.0  # side of the search grid
+AROUND = 12  # metres of each square in which the lowest floor is kept
 
 
 EYES, BODY, HEAD = 1.5, (1.1, 0.5), 1.6  # metres from the ground
@@ -54,6 +55,7 @@ class NavMesh:
         self.J = {}
         self.G = {}
         self.last = {}
+        self.floors = {}
         for a, b, *p in j["e"]:
             self.E.setdefault(a, []).append((b, p[:3], p[3:]))
             self.E.setdefault(b, []).append((a, p[:3], p[3:]))
@@ -123,6 +125,18 @@ class NavMesh:
         v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d
         w = 1 - u - v
         return u * a[1] + v * b[1] + w * c[1] if min(u, v, w) > -1e-4 else None
+
+    def under(self, p):
+        """metres that p is below the lowest floor of the map around it; negative if it is above. What one cannot come back from does not count as floor"""
+        if not self.floors:
+            for i, t in enumerate(self.T):
+                if i not in self.traps:
+                    for x, y, z in (self.V[k] for k in t[:3]):
+                        q = int(x // AROUND), int(z // AROUND)
+                        self.floors[q] = min(y, self.floors.get(q, y))
+        x, z = int(p[0] // AROUND), int(p[2] // AROUND)
+        near = [self.floors[q] for a in (-1, 0, 1) for b in (-1, 0, 1) if (q := (x + a, z + b)) in self.floors]
+        return min(near or self.floors.values(), default=p[1]) - p[1]
 
     def ground(self, p, radius=3.0):
         """(triangle, point on the ground) under p; if p is not on the mesh, the nearest walkable spot closer than radius metres"""
