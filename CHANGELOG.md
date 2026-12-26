@@ -1,5 +1,29 @@
 # Changes
 
+## 0.1.5
+
+There is no need to press **Install** again if you come from 0.1.3 or 0.1.4.
+
+New, made by this project and not by the original game, so they are **alpha** and marked apart in the list of modes (#4):
+
+- **Free For All.** Everybody against everybody: the first to 30 kills wins.
+- **Gun Game.** Each kill gives you the next of 18 weapons. A melee kill also takes one from the rival.
+- **Infected.** Whoever falls changes sides, until nobody is left or the time is over. The last survivor is marked for everybody.
+
+Also new:
+
+- **An announcer of the kills**, for whoever wants it: Double kill, Headshot, Unstoppable... It is off until you choose a volume in the launcher, which then downloads the voice. You can also put your own sounds in `state/sounds`. The voice is by **VoiceBosch** (CC BY-SA 4.0).
+
+Fixed:
+
+- **Shotguns hurt.** Only one pellet of each shot counted.
+- **Light machine guns hurt.** With more than 127 bullets in the magazine, the shots did not count. Those that go through several bodies were also lost.
+- **Bullets take what they should.** The server could count the same bullet twice, so many weapons took double. Rivals now stand more than in 0.1.4.
+- **Whoever jumps off the map dies**, on every map. Before, you stayed at the bottom.
+- **Coming back after dying no longer freezes** until the whole place has loaded.
+- In the second match in a row, the bots came out all at once and then again somewhere else. Now each one comes out once.
+- The first setup screen of the game no longer shows at every start.
+
 ## 0.1.4
 
 - **The weapons of the armory show again.** In 0.1.3 the list to choose one was empty.
