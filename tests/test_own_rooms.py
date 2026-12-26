@@ -15,10 +15,10 @@ os.environ.update(
     FR_MAP="attica",
 )
 from companion.helper import OWN_MODES
+from server import equipment
 from server import game_server as G
 from server import modes, own_modes, room
 from server.match_state import ENDED, IN_GAME
-from server.equipment import uid_wire
 from server.own_modes import EMPTY, LADDER
 from server.proxy import rd_varint
 from tests.pretend_player import misread, put_in, sides, wait
@@ -36,11 +36,21 @@ def enters():
     return S, a, b, *S.H
 
 
-def given(c, u, since=0):
-    """whether that game has been told that its own player carries that weapon"""
-    M = c.M[since:]
-    own = lambda o, m: o == 153 and rd_varint(m, rd_varint(m, 0)[1])[0] == G.AGENT
-    return any(o == 26 and uid_wire(u) in m and own(*after) for (o, m), after in zip(M, M[1:]))
+def given(c, u, since=0, kept=False):
+    """whether that game has been told that its own player has that weapon in the hand, or kept for later. Its number, or None"""
+    table = []
+    for n, (o, m) in enumerate(list(c.M)):
+        if o == 26:
+            table += equipment.uid_table(m)
+        elif o == 153:
+            x, p = [], 0
+            for _ in range(4):
+                v, p = rd_varint(m, p)
+                x.append(v)
+            # operation, who, number, model; then eleven bytes, the category, a zero and the place
+            apart = x[0] >> 1 == 8 and m[p + 13] >> 1 == equipment.SPARE
+            if n >= since and x[1] == G.AGENT and not m[p + 11] and apart == kept and table[x[3]] == u:
+                return x[2]
 
 
 def back(c, h):
@@ -62,10 +72,14 @@ assert S.zones.RULES == "gungame" and len({A.team, B.team, *(x.team for x in S.r
 wait(lambda: given(a, LADDER[0]) and given(b, LADDER[0]))
 heard = {"Ann": [], "Bert": []}
 A.voice.say, B.voice.say = heard["Ann"].append, heard["Bert"].append
-assert not given(a, LADDER[1])
+assert not given(a, LADDER[1]) and given(a, LADDER[0]) and not given(a, LADDER[0], kept=True)
+wait(lambda: given(a, LADDER[1], kept=True))  # the next one goes ahead, so that it is there at once
+n = len(a.M)
 with S.k:
     S.rv.yours(S.rv.L[0].u, 500, LADDER[0], who=A)
 wait(lambda: given(a, LADDER[1]))
+assert given(a, LADDER[1]) == given(a, LADDER[1], kept=True), "it is the one that was already there"
+wait(lambda: given(a, LADDER[2], n, True))
 assert S.zones.level(A.u) == 1 and not given(b, LADDER[1])
 n = len(b.M)
 with S.k:

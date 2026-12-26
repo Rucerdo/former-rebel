@@ -28,6 +28,11 @@ for n, d in enumerate(ER.OFFICIAL):
         k.weapon(u, slot_index, P)
         accepted(k)
         assert ER.rd_varint(k.op26(), 1)[0] == len(k.U)
+        one = k.L[0]  # the same one, kept out of sight and taken out later
+        k.L.clear(), k.U.clear()
+        i = k.weapon(u, ER.SPARE, P, 8)
+        accepted(k)
+        assert ER.taken_out(2, i, slot_index, P) == one
 print("weapons fine")
 for f, F in ER.ABILITIES.items():
     if f == "10":

@@ -297,6 +297,9 @@ class Capture:
     def arms(self, who, team=0):
         """the weapon they carry, or None: those of their loadout"""
 
+    def arms_next(self, who):
+        """the one that will come after it, if it is known"""
+
     def claws(self, who, team):
         """whether they fight without weapons"""
         return False

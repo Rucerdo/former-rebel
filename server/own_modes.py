@@ -55,6 +55,11 @@ class GunGame(FreeForAll):
     def arms(self, who, team=0):
         return LADDER[max(0, min(self.level(who), len(LADDER) - 1))]
 
+    def arms_next(self, who):
+        """the one that they will have with one more level"""
+        n = max(0, self.level(who)) + 1
+        return LADDER[n] if n < min(self.pvp.limit or len(LADDER), len(LADDER)) else None
+
     def killed(self, killer, dies, weapon, melee=False):
         if self.pvp.stage != IN_GAME or killer == dies:
             return

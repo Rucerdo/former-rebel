@@ -12,7 +12,7 @@ from server.proxy import rd_varint, varint
 
 OFFICIAL = weapons.OFFICIAL_LOADOUTS
 FACTIONS, ABILITIES = tables.load("factions"), tables.abilities()
-PRIMARY, SECONDARY, ABILITY, ULTRA, GRENADE = 0, 2, 3, 4, 5  # slots
+PRIMARY, SPARE, SECONDARY, ABILITY, ULTRA, GRENADE = 0, 1, 2, 3, 4, 5  # slots; the game shows nothing of the spare one
 
 
 def _uid(m, p):
@@ -141,6 +141,11 @@ def op153(op, i_who, i, cat, slot_no, sub=()):
     )
 
 
+def taken_out(who, i, slot_no, P):
+    """a weapon that their game already has (Kit.weapon gave the index), into the hand"""
+    return op153(0, who, (i, i - 1), 0, slot_no, [(i + 2 + 2 * k, i + 1 + 2 * k, h) for k, (_, h) in enumerate(P)])
+
+
 class Kit:
     """Gathers objects in a single op26 and their op153"""
 
@@ -158,8 +163,8 @@ class Kit:
         self.L.append(b)
         return i + 1, b
 
-    def weapon(self, u, slot_no, P):
-        return self.place(u, slot_no, 0, 0, P)[0]
+    def weapon(self, u, slot_no, P, op=0):
+        return self.place(u, slot_no, op, 0, P)[0]
 
     def ability(self, o, slot_no):
         return self.place(o["object"], slot_no, 8, 5, [(o["module"], 0)] if o.get("module") else [])

@@ -886,17 +886,34 @@ def _session(conn, log, pu, h, S):
 
         return f
 
+    kept = [None, 0, []]  # the next weapon of the mode, already in their game but out of sight: which, its index and its attachments
+
+    def keep():
+        """the game takes a moment to put a weapon together, with the hands empty meanwhile: the next one goes ahead"""
+        u = h.lives() and S.zones.arms_next(h.u)
+        if u and u != kept[0]:
+            P = attachments.fitted(u, attachments.selection()["loadout"], attachments.selection())
+            kept[:] = u, carry_to(lambda k: k.weapon(u, equipment.SPARE, P, 8))(), P
+
     def give_weapon(e, u, slot_index):
         P = attachments.fitted(u, e["loadout"], e)
-        i = carry_to(lambda k: k.weapon(u, slot_index, P))()
+        ready_made = kept[0] == u and kept[2] == P
+        if ready_made:
+            i = kept[1]
+            send(153, equipment.taken_out(AGENT, i, slot_index, P), "op153 team, the one kept")
+        else:
+            i = carry_to(lambda k: k.weapon(u, slot_index, P))()
+        kept[0] = None
         bullets = (0, 0) if S.zones.claws(h.u, h.team) else (attachments.clip(u, P), attachments.reserve(u, P))
-        waiting.append((time.time() + AMMO, lambda: send(437, op437(AGENT, i, *bullets), "op437 ammo")))
+        waiting.append((time.time() + (0 if ready_made else AMMO), lambda: send(437, op437(AGENT, i, *bullets), "op437 ammo")))
         waiting.sort(key=lambda x: x[0])
 
     def armed():
         """the weapon of the mode, in the place where the game carries that kind"""
         u = S.zones.arms(h.u, h.team)
-        u and give_weapon(attachments.selection(), u, 2 if weapons.sheet(u)["group"] == "Pistol" else 0)
+        if u:
+            give_weapon(attachments.selection(), u, 2 if weapons.sheet(u)["group"] == "Pistol" else 0)
+            enqueue(time.time() + 2 * AMMO, keep)
 
     h.rearms = lambda: h.lives() and ready and enqueue(time.time() + 0.1, armed)
 
@@ -962,6 +979,7 @@ def _session(conn, log, pu, h, S):
         t = time.time()
         u, sec = attachments.weapons_of(e["loadout"])
         player_weapon[:] = [None, 0, None, []]
+        kept[0] = None
         empty = S.zones.claws(h.u, h.team)
         both = [(t, lambda: weapon(sec, 2)), (t + AMMO + 0.1, lambda: weapon(u, 0))]
         if empty:  # the pistol in the hand
@@ -994,6 +1012,7 @@ def _session(conn, log, pu, h, S):
         hand[0] = None
         h.double.take_off()
         repeats() and enqueue(time.time() + 0.3, screen)
+        S.zones.arms_next(h.u) and enqueue(time.time() + 2 * AMMO, keep)
         delay = 1
         if menus.fresh or menus.edited or given[0] and given[0] != attachments.selection():
             renew()
@@ -1152,7 +1171,7 @@ def _session(conn, log, pu, h, S):
                 death[0] = time.time() + float(a[1])
         elif a[0] == "killer":  # test: you kill the nearest rival
             b = next(iter(ef.enemies(h.pos(), 999)), None) if h.pos() else None
-            b and rv.yours(b.u, 500, who=h)
+            b and rv.yours(b.u, 500, S.zones.arms(h.u, h.team), who=h)
         elif a[0] == "drop":
             h.pos() and ef.drop(a[1], h.pos(), attachments.official(a[1]))  # drop UID: a weapon at your feet
         elif a[0] == "grenade":
