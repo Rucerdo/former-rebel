@@ -1,6 +1,7 @@
 """watcher.py PID: started with the game, ends when it closes.
-1) Skips the accessibility setup, the notice and the logos: sets the flag 0x1 ("logos seen") that the game only sets at the end of that sequence.
-   Flags: *(*(client+0x550)+0x48), 4 B (node SplashScreenDone, 0x19c7980). It is reset on start: repeated until the match begins (0x20000, "reached the menu").
+1) Skips the accessibility setup, the notice and the logos: sets the flags that the game only sets at the end of each one.
+   Flags: *(*(client+0x550)+0x48), 4 B. 0x1 = logos seen (node SplashScreenDone, 0x19c7980), 0x40 = setup done (node CalibrationDone, 0x19c78e0).
+   The setup clears its own on opening (0xdd4200) and closes when it finds it (0xe8b360): repeated until the match begins (0x20000, "reached the menu").
 2) Watches for the engine lockup (unfreeze.py) and undoes it: without this the game stays stuck for ever."""
 
 import ctypes as C
@@ -11,6 +12,8 @@ import time
 def log_line(*x):
     print(time.strftime("%H:%M:%S"), *x, flush=True)
 
+
+SEEN = 0x1 | 0x40
 
 if __name__ == "__main__":
     from companion import process, unfreeze
@@ -31,9 +34,9 @@ if __name__ == "__main__":
             continue
         if v & 0x20000:
             break
-        if not v & 1:
-            k.WriteProcessMemory(w, p, C.byref(C.c_uint(v | 1)), 4, None)
-            put_on or log_line("start screens skipped")
+        if v & SEEN != SEEN:
+            k.WriteProcessMemory(w, p, C.byref(C.c_ubyte((v | SEEN) & 0xFF)), 1, None)  # only their byte: the game writes the others
+            log_line("the setup screen, closed" if put_on else "start screens skipped")
             put_on = True
     log_line("in the match: watching for the lockup")
     A = {}
