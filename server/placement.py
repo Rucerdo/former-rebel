@@ -6,6 +6,7 @@ import time
 
 SINKS, STEPS, EVERY, CAP = 1.0, 1.5, 0.4, 60  # metres below, metres walked, seconds between notices and cap
 LOADING, FINISHED = 2, 2  # seconds given to load the place before arriving, and how the game says that they have arrived (op483)
+LONGEST = 15  # seconds that the game can take to finish the appearance
 
 
 class Placement:
@@ -53,26 +54,27 @@ class Placement:
 
 
 class Arrival:
-    """The first appearance has to be finished the way the game expects: with its own message and with the match on. Until then, every time they come
-    back it holds them until the last detail of the place is loaded, for up to 15 seconds; afterwards, only until there is ground to walk on"""
+    """The first appearance has to be finished the way the game expects, with its own message. Until then it holds them in the air until the last detail of
+    the place is loaded, for up to 15 seconds, and so every time they come back; afterwards, only until there is ground to walk on"""
 
     LOADS, LANDS = "loads", "lands"
 
     def __init__(self, watch=time.time):
         self.watch = watch
         self.step, self.t0 = None, 0
-        self.done = False
+        self.done = self.early = False
 
     def turn(self, playing, p):
-        """what has to be told to the game now: to load where they are, and a while later that they have arrived. None = nothing"""
+        """what has to be told to the game now: to load where they are, and a while later that they have arrived. None = nothing.
+        It is told in the warm-up; if the game has not finished by the time the match is on, once more"""
         t = self.watch()
-        if self.done or not p or self.step == self.LANDS:
+        if self.done or not p:
             return None
         if not self.step:
             self.step, self.t0 = self.LOADS, t
             return self.LOADS
-        if playing and t > self.t0 + LOADING:
-            self.step, self.t0 = self.LANDS, t
+        if t > self.t0 + LOADING if self.step == self.LOADS else self.early and playing and t > self.t0 + LONGEST:
+            self.step, self.t0, self.early = self.LANDS, t, not playing
             return self.LANDS
         return None
 

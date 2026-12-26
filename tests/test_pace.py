@@ -180,7 +180,7 @@ L = [(o, m) for o, m in a.M[x:] if o in (36, 155)]
 z = next(k for k, (o, _) in enumerate(L) if o == 155)
 moves = [k for k, (o, m) in enumerate(L[z:]) if o == 36 and len(m) > 12]
 assert A.lives() and len(moves) == 1 and moves[0] < 8, moves
-# the first appearance: the game is told to load the place, and with the match on, that they have arrived. When it says so, nothing else to load
+# the first appearance: the game is told to load the place, and then that they have arrived. When it says so, nothing else to load
 place = struct.unpack_from("<3f", [m for o, m in a.M if o == 36 and len(m) > 12][-1][-16:])
 pa.pos = place
 t = time.time()

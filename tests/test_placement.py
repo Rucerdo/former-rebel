@@ -25,17 +25,21 @@ assert not en(20.5, -1300, 9, 800) and en(21.2, -1300, 9, 800) and not en(21.3, 
 t[0] = 90
 assert not c.look((-1431, 0, 733.6)) and not c.active  # limit
 
-# the first appearance is finished once: they load the place, and when the match is on they arrive
+# the first appearance is finished once: they load the place and then arrive, without waiting for the match to begin
 t[0] = 0
 a = Arrival(lambda: t[0])
 assert a.turn(True, None) is None and a.turn(False, S) == a.LOADS and a.turn(False, S) is None
+t[0] = 3
+assert a.turn(False, S) == a.LANDS and a.turn(False, S) is None and a.turn(True, S) is None
 t[0] = 30
-assert a.turn(False, S) is None and a.turn(True, S) == a.LANDS
+assert a.turn(False, S) is None and a.turn(True, S) == a.LANDS and a.turn(True, S) is None  # the game has not finished it: once more with the match on
 t[0] = 90
 assert a.turn(True, S) is None and not a.says(1) and a.says(2) and not a.says(2) and a.turn(True, S) is None
 a = Arrival(lambda: t[0])
 assert a.turn(True, S) == a.LOADS and a.turn(True, S) is None  # comes in late: the place first
 t[0] = 93
 assert a.turn(True, S) == a.LANDS
+t[0] = 120
+assert a.turn(True, S) is None
 assert op75(2, S, 0.5) == bytes([2, 4, 3, 0, 0, 0]) + struct.pack("<4f", *S[:3], 0.5) and op452(S) == b"\xff\xff\xff\xff\x0f" + struct.pack("<3f", *S[:3])
 print("placement fine")
