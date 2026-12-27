@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.10
+
+Press **Install** once after updating: the library that goes in the game folder has changed.
+
+- **The game works without internet** (#16). It asks Windows whether there is a network and, without one, it stopped with BRAVO-08 before entering, even though everything it needs is on your own computer.
+- **A weapon that arrives while you aim no longer sticks to your face** (#17). In Gun Game, the next weapon came up through the view for a moment, and with some of them, such as the AA-12, it stayed there until you stopped aiming.
+- **A new cheat: health per kill** (#18), from 15 % to all of it. As the others, only for matches on your own computer.
+
 ## 0.1.9
 
 Press **Install** once after updating: the library that goes in the game folder has changed, and the launcher looks at your copy of the game.

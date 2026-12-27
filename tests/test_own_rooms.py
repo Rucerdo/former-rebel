@@ -17,11 +17,12 @@ os.environ.update(
 from companion.helper import OWN_MODES
 from server import weapons, equipment
 from server import game_server as G
-from server import modes, own_modes, room
+from server import modes, own_modes, room, tables
 from server.match_state import ENDED, IN_GAME
 from server.own_modes import EMPTY, LADDER
 from server.proxy import rd_varint
-from tests.pretend_player import misread, put_in, sides, wait
+from server.scoreboard import uid_bytes
+from tests.pretend_player import fires, misread, put_in, sides, wait
 
 assert set(OWN_MODES) == {k for k, m in modes.MODES.items() if m[2].RULES}
 own_modes.CHOSEN = 1e9  # here the test chooses who is infected
@@ -96,9 +97,19 @@ with S.k:
 wait(lambda: given(a, LADDER[pistol - 1]))
 time.sleep(2.5)
 assert not given(a, LADDER[pistol], kept=True)
+# down the sights, the new weapon is out of sight while it finds its place
+script = uid_bytes(tables.load("scripts")[G.HIDES])
+hides = lambda: [n for n, (o, m) in enumerate(list(a.M)) if o == 26 and script in m]
+G.AIMING = 60  # however slow this computer is
+assert not hides()
+prey = next(x for x in S.rv.L if x.team != A.team)
+wait(prey.alive)
+a.send_to(b"\2" + bytes(9) + fires(LADDER[pistol - 1], 1, [(prey.pos, prey.u, False)], opens=1))
+wait(lambda: prey.health < 100)
 with S.k:
-    S.rv.yours(S.rv.L[0].u, 500, LADDER[pistol - 1], who=A)
+    S.rv.yours(prey.u, 500, LADDER[pistol - 1], who=A)
 wait(lambda: given(a, LADDER[pistol]))
+wait(lambda: len(hides()) == 1 and any(o == 37 for o, _ in a.M[hides()[0] :]))
 for c in (a, b):
     bad, n, _ = misread(c)
     assert not bad and n > 30, bad[:4]

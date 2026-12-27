@@ -156,8 +156,8 @@ def sides(c):
     return r
 
 
-def fires(weapon, k, bullets, origin=(1, 2, 3), left=0):
-    """a shot of an op2 as the game sends it. bullets = [(end, uid of the body it hits or None, whether in the head)]; each identifier goes whole only the first time"""
+def fires(weapon, k, bullets, origin=(1, 2, 3), left=0, opens=100):
+    """a shot of an op2 as the game sends it. bullets = [(end, uid of the body it hits or None, whether in the head)]; each identifier goes whole only the first time. opens = how open the weapon is: down the sights, less than from the hip"""
     TORSO, WALL = "84B8EF74504F4CAB0000000312743AFF", "B7356D9761EDCC1500090222B19C23A1"
     known, m = [], b"\1\x0c" + varint(64 + k) + SELF + varint(7) + varint(9) + uid_wire(weapon) + b"\0\1\x0a" + bytes([k % 100]) + zz(left) + varint(
         len(bullets)
@@ -177,5 +177,5 @@ def fires(weapon, k, bullets, origin=(1, 2, 3), left=0):
             + bytes(2)
             + b"".join(place[1:] if body else place[1:2])
         )
-        m += bytes([j]) + varint(200) + (b"\1" + place[0] if body else b"")
+        m += bytes([j]) + varint(2 * opens) + (b"\1" + place[0] if body else b"")
     return m + varint(6 * len(bullets)) + bytes(3)

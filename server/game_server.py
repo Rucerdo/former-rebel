@@ -243,6 +243,9 @@ HARM = float(os.environ.get("FR_HARM", "1"))  # part of the damage that the play
 HEALS = float(os.environ.get("FR_HEALS", "0"))  # part of the health that they get back with each kill
 SPEED = float(os.environ.get("FR_SPEED", "1"))  # how many times faster they go
 FASTER = "4F5DDEA252D943B90000077FA24C5A93"  # attribute of the game that adds to the speed: 0.25 = a quarter more
+HIDES = "bc_proto_hideweapon"  # script of the game that takes the weapon out of sight, and stops the aiming
+AIMING = 1  # seconds after a good shot down the sights that they are taken to be still aiming
+SETTLES = 0.22  # seconds that a weapon given to somebody who is aiming takes to find its place
 AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapon and setting its ammo
 REGENERATES = float(os.environ.get("FR_REGENERATE", "4"))  # seconds without damage before healing starts (0 = never)
 
@@ -722,12 +725,12 @@ def _session(conn, log, pu, h, S):
         if b:
             send(3, b, f"op3 you heal: health {h.health}")
 
-    def posture():
-        """what the body is doing, as in bot_moves.py"""
-        o = player_order[0] and room.read_order(player_order[0])
     if HEALS:
         h.kills = lambda: healing(round(HEALTH * HEALS))
 
+    def posture():
+        """what the body is doing, as in bot_moves.py"""
+        o = player_order[0] and room.read_order(player_order[0])
         return o and skills.Reader(o[2]).number()
 
     def spends(n):
@@ -914,6 +917,21 @@ def _session(conn, log, pu, h, S):
 
         return f
 
+    sights = [0]  # when their last good shot was, if it was down the sights
+    hidden = [0, None]  # until when the new weapon is out of sight, and the script that hides it
+
+    def shows():
+        """the weapon is seen again. Two of those scripts at once would leave them without aiming until they die"""
+        r, hidden[1] = hidden[1], None
+        r and ef.paint.stops(r)
+
+    def settles():
+        """a weapon that arrives while they aim stays stuck to their face: it finds its place out of sight, and then they aim again"""
+        shows()
+        p = h.lives() and h.pos()
+        if p:
+            hidden[:] = time.time() + SETTLES, ef.paint(HIDES, p)  # started without a place, that script does nothing
+
     kept = [None, 0, []]  # the next weapon of the mode, already in their game but out of sight: which, its index and its attachments
 
     def keep():
@@ -933,6 +951,8 @@ def _session(conn, log, pu, h, S):
         else:
             i = carry_to(lambda k: k.weapon(u, slot_index, P))()
         kept[0] = None
+        if time.time() < sights[0] + AIMING:
+            enqueue(time.time() + 0.03, settles)  # not together: the game would take it for the change that ends the script
         bullets = (0, 0) if S.zones.claws(h.u, h.team) else (attachments.clip(u, P) + BULLETS, attachments.reserve(u, P))
         magazines[u] = i, *bullets
         waiting.append((time.time() + (0 if ready_made else AMMO), lambda: send(437, op437(AGENT, i, *bullets), "op437 ammo")))
@@ -1103,6 +1123,8 @@ def _session(conn, log, pu, h, S):
     def turn():
         """what is due even if the game sends nothing"""
         nonlocal phase, uses
+        if hidden[1] and time.time() >= hidden[0]:
+            shows()
         if waiting and time.time() >= waiting[0][0] and not room.reserved():
             waiting.pop(0)[1]()
         n = NEXT if pvp.can_skip() else weapons.title(ef.near[2]) if alive and ef.near and not S.zones.claws(h.u, h.team) else None
@@ -1273,6 +1295,7 @@ def _session(conn, log, pu, h, S):
                 if head and rv.passives.helmet(u):
                     body, head = body + head, 0
                 con = s.weapon
+                sights[0] = time.time() if s.aimed() else 0
                 q = reader() if reader else None
                 p = next((b.pos for b in rv.L if b.u == u), None) or next((b.pos() for b in S.H if b.u == u), None)
                 d = math.dist(p, q) if p and q else 0

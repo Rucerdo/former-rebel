@@ -44,6 +44,9 @@ BOT = "5844454649414E540000662FF79D34FC"
 A, B, DEVICE = ("5844454649414E54%016X" % (0x500000000 + n) for n in range(3))
 
 (s,) = shots.read(b"\2" + bytes(9) + REAL)
+opens = {t.spread for t in s.traces if t.hit}
+assert opens == {65} and not s.aimed()  # from the hip
+assert shots.Shot(AA12, None, [t._replace(spread=t.spread * 49 // 65) for t in s.traces], b"", 0).aimed()  # what it opens down the sights
 L = s.bullets()
 hits = [any(t.hit == BOT for t in x) for x in L]
 print("pellets", len(L), "in the bot", sum(hits))

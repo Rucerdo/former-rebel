@@ -12,13 +12,14 @@ import struct
 from server.proxy import rd_varint, varint
 
 ACTION = 12
+OPEN = 60  # the least that a weapon opens from the hip; down the sights, a shotgun gets to 57 and the others to 1
 UNREAD = collections.deque(maxlen=3)  # shots that could not be read, for the log
 HITS, VOLUME, NUMBER, AREA, FOLLOWS, PLACES, SAME = 1, 2, 64, 512, 1024, 2048, 4096
 SELF = varint(1) + varint(0x5844454649414E54)  # the character of the player in their own game
 
 
-# hit = what is hit, or None; volumes = agents whose volume it crosses
-Trace = collections.namedtuple("Trace", "end bullet hit material area volumes")
+# hit = what is hit, or None; volumes = agents whose volume it crosses; spread = how open the weapon was
+Trace = collections.namedtuple("Trace", "end bullet hit material area volumes spread", defaults=(0,))
 
 
 class Shot:
@@ -27,6 +28,10 @@ class Shot:
     def __init__(self, weapon, origin, traces, key, left):
         self.weapon, self.origin, self.traces, self.key, self.left = weapon, origin, traces, key, left
         self.end = traces[0].end
+
+    def aimed(self):
+        """whether they were looking down the sights. Only the traces that hit something say how open the weapon was"""
+        return any(t.hit for t in self.traces) and max(t.spread for t in self.traces) < OPEN
 
     def bullets(self):
         """the traces of each bullet, in order: a shotgun has many"""
@@ -99,7 +104,7 @@ def _read(m, k):
             material, p = known(skip(p, 2))
             if what & AREA:
                 area, p = known(p)
-        p = skip(p + 1, 1)
+        spread, p = rd_varint(m, p + 1)
         if what & VOLUME:
             many, p = rd_varint(m, p)
             if many > 32:
@@ -107,7 +112,7 @@ def _read(m, k):
             for _ in range(many):
                 u, p = known(p)
                 volumes.append(u)
-        traces.append(Trace(end, bullet, hit, material, area, volumes))
+        traces.append(Trace(end, bullet, hit, material, area, volumes, spread >> 1))
     return Shot(weapon, origin, traces, bytes(m[k:p]), left >> 1), p
 
 

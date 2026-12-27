@@ -299,3 +299,4 @@ class ScriptRunner:
             ),
             f"op40 script {title} at {[round(v, 1) for v in p]}",
         )
+        return Run(title, d, j, j)
