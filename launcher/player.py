@@ -17,7 +17,7 @@ from launcher.window import UserError
 
 THUMBNAILS = os.path.join(paths.ASSETS, "thumbnails")
 THUMBNAIL_LIMIT = 1 << 20
-LIMITS = dict(warmup=(0, 60), rivals=(0, 6), allies=(0, 5), level=(1, 3), harm=(0, 100), speed=(100, 200))
+LIMITS = dict(warmup=(0, 60), rivals=(0, 6), allies=(0, 5), level=(1, 3), harm=(0, 100), heals=(0, 100), speed=(100, 200))
 
 
 def whole(value, least, most):

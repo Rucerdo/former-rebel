@@ -64,12 +64,12 @@ wait(lambda: S.state()["phase"] == "inside")
 time.sleep(2)
 assert len(opened) == 2, "it opens again only once"
 # the cheats only go to a match on this computer
-s = session.DEFAULTS | dict(endless=True, harm=25, speed=150)
+s = session.DEFAULTS | dict(endless=True, harm=25, heals=50, speed=150)
 E = S._environment(s, "127.0.0.1")
-assert (E["FR_ENDLESS"], E["FR_HARM"], E["FR_SPEED"]) == ("1", "0.25", "1.5")
-assert not {"FR_ENDLESS", "FR_HARM", "FR_SPEED"} & S._environment(s | dict(server="5.6.7.8"), "5.6.7.8").keys()
+assert (E["FR_ENDLESS"], E["FR_HARM"], E["FR_HEALS"], E["FR_SPEED"]) == ("1", "0.25", "0.5", "1.5")
+assert not {"FR_ENDLESS", "FR_HARM", "FR_HEALS", "FR_SPEED"} & S._environment(s | dict(server="5.6.7.8"), "5.6.7.8").keys()
 E = S._environment(session.DEFAULTS, "127.0.0.1")
-assert (E["FR_ENDLESS"], E["FR_HARM"], E["FR_SPEED"]) == ("0", "1.0", "1.0")
+assert (E["FR_ENDLESS"], E["FR_HARM"], E["FR_HEALS"], E["FR_SPEED"]) == ("0", "1.0", "0.0", "1.0")
 write("helper", "12:00:00 REFUSED expelled | bye")
 wait(lambda: S.state()["error"])
 assert "bye" in S.state()["text"]

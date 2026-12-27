@@ -268,6 +268,7 @@ function matchOptions(settings, set, off) {
     [true, t('cheats.no_reload')],
   ]);
   const harm = cheat('harm', [[100, t('cheats.normal')], ...[75, 50, 25].map((n) => [n, `${n} %`]), [0, t('options.none')]]);
+  const heals = cheat('heals', [[0, t('cheats.normal')], ...[15, 25, 50, 100].map((n) => [n, `+${n} %`])]);
   const speed = cheat('speed', [[100, t('cheats.normal')], ...[125, 150, 200].map((n) => [n, `${n / 100}×`])]);
   const mode = (m) =>
     h(
@@ -298,9 +299,10 @@ function matchOptions(settings, set, off) {
       h(
         'div.box.options',
         {},
-        h('p', { title: t('cheats.about') }, h('b', {}, t('cheats.title')), h('span', {}, t('cheats.about'))),
+        h('p.wide', { title: t('cheats.about') }, h('b', {}, t('cheats.title')), h('span', {}, t('cheats.about'))),
         field(t('cheats.endless'), endless),
         field(t('cheats.harm'), harm),
+        field(t('cheats.heals'), heals),
         field(t('cheats.speed'), speed),
       ),
     ]),

@@ -240,6 +240,7 @@ ENDLESS = os.environ.get("FR_ENDLESS") == "1"  # the magazine is so big that nob
 LARGER = "43A2C97052209A23000004DD71A770C1"  # attribute of the game that adds bullets to the magazine
 BULLETS = 900 if ENDLESS else 0  # how many. The game asks for a reload when few of those that fit are left
 HARM = float(os.environ.get("FR_HARM", "1"))  # part of the damage that the player takes
+HEALS = float(os.environ.get("FR_HEALS", "0"))  # part of the health that they get back with each kill
 SPEED = float(os.environ.get("FR_SPEED", "1"))  # how many times faster they go
 FASTER = "4F5DDEA252D943B90000077FA24C5A93"  # attribute of the game that adds to the speed: 0.25 = a quarter more
 AMMO = float(os.environ.get("FR_AMMO", "0.7"))  # seconds between giving a weapon and setting its ammo
@@ -724,6 +725,9 @@ def _session(conn, log, pu, h, S):
     def posture():
         """what the body is doing, as in bot_moves.py"""
         o = player_order[0] and room.read_order(player_order[0])
+    if HEALS:
+        h.kills = lambda: healing(round(HEALTH * HEALS))
+
         return o and skills.Reader(o[2]).number()
 
     def spends(n):

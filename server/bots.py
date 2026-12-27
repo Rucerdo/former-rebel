@@ -287,6 +287,7 @@ class Human:
         self.clock = lambda others=False: 1  # one that their game, or those of the others, has not seen yet
         self.health = 100
         self.rearms = lambda: None  # their session gives them the weapon of the mode
+        self.kills = lambda: None  # and the health of the cheat, when they bring somebody down
 
     @property
     def streak(self):
@@ -1129,6 +1130,7 @@ class Bots:
                 h.voice.other()
         if k:
             k.streak += 1
+            k is v or k.kills()
             if k.is_mine[3] and hasattr(k, "ef"):
                 k.ef.refreshes()
             z = next((z for z in self.zones.Z if inside(z, where)), None)

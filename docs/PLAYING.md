@@ -36,6 +36,7 @@ In **Play**, for matches on your own computer against bots. They are off until y
 
 - **Magazine → Never runs out:** it holds hundreds of bullets more and fills up by itself.
 - **Damage you take:** 75 %, 50 %, 25 % or none.
+- **Health per kill:** 15 %, 25 %, 50 % or all of it, at once.
 - **Speed:** 1.25, 1.5 or 2 times faster.
 
 They never work on somebody's server, nor on one that you open for others.

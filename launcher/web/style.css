@@ -1794,7 +1794,11 @@ body.cut::after {
     gap: 2px 12px;
   }
   .p-play .options :is(select, .counter button) {
-    height: 27px;
+    height: 25px;
+  }
+  .p-play .options .field {
+    gap: 2px;
+    line-height: 1.2;
   }
   .p-play .options p span {
     display: none;
