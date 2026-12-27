@@ -1,7 +1,7 @@
 // Local platform library for a self-hosted server. Contains no game code or data.
 //
 //  1. Answers the platform API with a made-up local player: there is no account and nothing is sent anywhere.
-//  2. Sends the connections the game opens to its retired servers to this PC instead (names, ports 80 and 443).
+//  2. Sends the connections the game opens to its retired servers to this PC instead (names, ports 80 and 443), also without internet.
 //  3. Makes the game accept this PC's own certificates and skip the remote key service.
 //  4. Asks the game to have the models of the match ready before they are needed.
 //  5. Keeps the narrator of the menus quiet until the match begins.
@@ -14,6 +14,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <objbase.h>
 #include <wincrypt.h>
 #include <security.h>
 #include <schannel.h>
@@ -207,6 +208,46 @@ static int WSAAPI h_wsaconnect(SOCKET s, const sockaddr* a, int n, LPWSABUF c, L
     sockaddr_in b;
     return o_wsaconnect(s, Local(a, &b), n, c, d, q, g);
 }
+// The game asks Windows whether there is a network, and without it gives up before asking for anything. All it needs is this PC: whoever asks
+// from the game gets this answer instead, always the same. Of what Windows has there, only what the game uses is here.
+static const DWORD CONNECTED = 0x40;  // IPv4, with internet
+struct Answer {
+    void** calls;
+};
+extern Answer g_network, g_points, g_point;
+static HRESULT WINAPI Not() { return E_NOTIMPL; }
+static ULONG WINAPI Counted() { return 1; }  // they last as long as the program
+static HRESULT WINAPI NetworkAs(Answer*, const GUID* id, void** out) {
+    static const GUID points = {0xB196B284, 0xBAB4, 0x101A, {0xB6, 0x9C, 0x00, 0xAA, 0x00, 0x34, 0x1D, 0x07}};  // IConnectionPointContainer
+    *out = *id == points ? &g_points : &g_network;
+    return S_OK;
+}
+static HRESULT WINAPI NetworkConnected(Answer*, short* out) { return *out = -1, S_OK; }
+static HRESULT WINAPI NetworkState(Answer*, DWORD* out) { return *out = CONNECTED, S_OK; }
+static HRESULT WINAPI FindPoint(Answer*, const GUID*, void** out) { return *out = &g_point, S_OK; }
+static HRESULT WINAPI Advise(Answer*, void*, DWORD* cookie) { return *cookie = 1, S_OK; }  // it will never be told of a change
+static HRESULT WINAPI Unadvise(Answer*, DWORD) { return S_OK; }
+#define UNKNOWN (void*)NetworkAs, (void*)Counted, (void*)Counted
+#define NOT (void*)Not
+static void* g_networkCalls[] = {UNKNOWN, NOT, NOT, NOT, NOT, NOT, NOT, NOT, NOT, (void*)NetworkConnected, (void*)NetworkConnected, (void*)NetworkState, NOT, NOT};
+static void* g_pointsCalls[] = {UNKNOWN, NOT, (void*)FindPoint};
+static void* g_pointCalls[] = {UNKNOWN, NOT, NOT, (void*)Advise, (void*)Unadvise, NOT};
+Answer g_network = {g_networkCalls}, g_points = {g_pointsCalls}, g_point = {g_pointCalls};
+static decltype(&CoCreateInstance) o_create;
+static HRESULT WINAPI h_create(REFCLSID what, IUnknown* outer, DWORD where, REFIID as, void** out) {
+    static const GUID networks = {0xDCB00C01, 0x570F, 0x4A9B, {0x8D, 0x69, 0x19, 0x9F, 0xDB, 0xA5, 0x72, 0x3B}};  // NetworkListManager
+    if (what == networks && out) {
+        HMODULE from = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCWSTR)__builtin_return_address(0), &from);
+        if (!from || from == GetModuleHandleA(nullptr)) {
+            Log("the game asks for the network: there is one");
+            *out = &g_network;
+            return S_OK;
+        }
+    }
+    return o_create(what, outer, where, as, out);
+}
 // The update manifest is asked for through Windows' own TLS (Schannel), which only trusts Windows' list of certificates. In this program
 // that check is replaced by a stricter one: the certificate has to be the one made on this PC, whose path the launcher gives in
 // SSL_CERT_FILE. Windows' list is not touched.
@@ -348,6 +389,7 @@ static void InstallHooks() {
     k += InstallHook((void*)GetProcAddress(w, "GetAddrInfoExW"), (void*)h_infoEx, (void**)&o_infoEx);
     k += InstallHook((void*)GetProcAddress(w, "connect"), (void*)h_connect, (void**)&o_connect);
     k += InstallHook((void*)GetProcAddress(w, "WSAConnect"), (void*)h_wsaconnect, (void**)&o_wsaconnect);
+    k += InstallHook((void*)GetProcAddress(LoadLibraryA("combase.dll"), "CoCreateInstance"), (void*)h_create, (void**)&o_create);
     ReadOwnCertificate();
     HMODULE s = LoadLibraryA("sspicli.dll");
     int c = 0;
@@ -359,7 +401,7 @@ static void InstallHooks() {
     e += InstallHook((void*)GetProcAddress(GetModuleHandleA("kernelbase.dll"), "TerminateProcess"), (void*)h_terminate,
                      (void**)&o_terminate);
     char m[160];
-    _snprintf_s(m, sizeof m, _TRUNCATE, "network hooks %d of 5, certificate hooks %d of 4 (own certificate %s), end hook %d of 1", k, c,
+    _snprintf_s(m, sizeof m, _TRUNCATE, "network hooks %d of 6, certificate hooks %d of 4 (own certificate %s), end hook %d of 1", k, c,
                 g_ownSize ? "read" : "missing", e);
     Log(m);
 }

@@ -20,7 +20,7 @@ The optional announcer is the voice of **VoiceBosch**, from the pack [WARLORD](h
 
 - Windows 10 or 11, 64 bits.
 - **Your own installed copy of the game**, in its last version. If you have it, the installer recognises it. It is tested with the one whose `version.txt` reads `main_D6126914_C6126671_S6126854_1963_S3_1_CM5`. This project does not include it, does not say where to get it and does nothing without it.
-- About 2 GB free (1 GB without the pictures of the game in the launcher), and an internet connection the first time.
+- About 2 GB free (1 GB without the pictures of the game in the launcher), and an internet connection the first time. After that, you can play against bots without it.
 
 ## Start
 
