@@ -122,7 +122,12 @@ while least == v and time.time() < until:  # it takes its time to aim, and meanw
     least = min(least, A.health)
 A.faction = 2
 print("and without the passive of the Wolves", v, least)
-assert least < v
+assert least < v, (
+    "the turret sees",
+    q,
+    [(x.u == A.u, x.pos) for x in B.ef.enemies(list(q), 30, True, B)],
+    [(c.what, c.pos) for c in B.ef.C],
+)  # fails once in a while
 # the emulator reads everything
 for q, c in (("Ann", a), ("Bert", b)):
     bad, n, size = misread(c)

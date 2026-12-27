@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.9
+
+Press **Install** once after updating: the library that goes in the game folder has changed, and the launcher looks at your copy of the game.
+
+- **The launcher says when your copy of the game is not complete.** With files missing or cut short, the game starts just the same and draws things without textures.
+- **The pistols of Gun Game work as soon as you get them** (#15). At 15 kills the weapon was put away, and only came back after dying.
+- **The endless magazine no longer asks you to reload** (#13).
+- **What each mode is about is next to the list of modes** (#12), and no longer over the character.
+- **The error screens of the game leave a note in `local_client.log`**: the code, and what the game says to itself about it (#16).
+
 ## 0.1.8
 
 There is no need to press **Install** again if you come from 0.1.7.

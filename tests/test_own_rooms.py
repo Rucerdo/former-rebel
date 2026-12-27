@@ -15,7 +15,7 @@ os.environ.update(
     FR_MAP="attica",
 )
 from companion.helper import OWN_MODES
-from server import equipment
+from server import weapons, equipment
 from server import game_server as G
 from server import modes, own_modes, room
 from server.match_state import ENDED, IN_GAME
@@ -88,6 +88,17 @@ back(b, B)
 wait(lambda: given(b, LADDER[0], n))  # whoever falls comes back with theirs
 assert heard["Ann"][:2] == ["first_blood", "double_kill"] and not heard["Bert"], heard
 assert S.zones.level(A.u) == 2 and S.pvp.seen(A)[0] == 2 and S.pvp.seen(B) == [0, 2]
+# the pistols do not go ahead: the game would put them away again in the hand, and without bullets
+pistol = next(i for i, u in enumerate(LADDER) if weapons.sheet(u)["group"] == "Pistol")
+with S.k:
+    S.pvp.board.add_up(A.u, level=pistol - 1 - 2)
+    A.rearms()
+wait(lambda: given(a, LADDER[pistol - 1]))
+time.sleep(2.5)
+assert not given(a, LADDER[pistol], kept=True)
+with S.k:
+    S.rv.yours(S.rv.L[0].u, 500, LADDER[pistol - 1], who=A)
+wait(lambda: given(a, LADDER[pistol]))
 for c in (a, b):
     bad, n, _ = misread(c)
     assert not bad and n > 30, bad[:4]

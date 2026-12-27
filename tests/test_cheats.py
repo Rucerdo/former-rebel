@@ -22,7 +22,8 @@ wait(lambda: len(ammo()) >= 2)
 time.sleep(1)
 u = attachments.weapons_of(0)[0]
 P = attachments.fitted(u, 0)
-clip = attachments.clip(u, P)
+clip = attachments.clip(u, P) + G.BULLETS  # with that many, the game never sees the end of the magazine
+assert G.BULLETS > 500 and any(o == 17 and m.endswith(struct.pack("<f", G.BULLETS)) for o, m in a.M)
 full = lambda m: m == op437(G.AGENT, rd_varint(m, 1)[0], clip, attachments.reserve(u, P))
 given = next(m for m in ammo() if full(m))
 
@@ -49,7 +50,7 @@ with S.k:
     A.wound(500)
 assert A.health == 89 and A.lives()
 faster = [m for o, m in a.M if o == 17 and m[:5] == b"\2\1\0\0\1"]
-assert len(faster) == 1 and faster[0].endswith(struct.pack("<f", 0.5))
+assert len(faster) == 2 and faster[1].endswith(struct.pack("<f", 0.5))
 bad, n, _ = misread(a)
 assert not bad and n > 20, bad[:4]
 print("good")

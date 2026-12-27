@@ -236,7 +236,9 @@ HEAD = "84B8EF74504F4CAB00000002FC88BF3E"  # area of the body that comes with th
 RESPAWNS = os.environ.get("FR_RESPAWN")  # least seconds dead; afterwards F brings you back (0 = only with F). Without it, those of the mode
 TERM = float(os.environ.get("FR_TERM", "8"))  # if F is not pressed, back on their own this many seconds after dying, as in the original game
 # cheats, only for a match on one's own: the launcher does not give them to a server where others can join
-ENDLESS = os.environ.get("FR_ENDLESS") == "1"  # the magazine is filled up before it runs out
+ENDLESS = os.environ.get("FR_ENDLESS") == "1"  # the magazine is so big that nobody gets to the end of it, and it is filled up again
+LARGER = "43A2C97052209A23000004DD71A770C1"  # attribute of the game that adds bullets to the magazine
+BULLETS = 900 if ENDLESS else 0  # how many. The game asks for a reload when few of those that fit are left
 HARM = float(os.environ.get("FR_HARM", "1"))  # part of the damage that the player takes
 SPEED = float(os.environ.get("FR_SPEED", "1"))  # how many times faster they go
 FASTER = "4F5DDEA252D943B90000077FA24C5A93"  # attribute of the game that adds to the speed: 0.25 = a quarter more
@@ -882,7 +884,7 @@ def _session(conn, log, pu, h, S):
         a, b = mounted_weapon(AGENT, i, u, P, instance)
         send(26, a, "op26 weapon picked up")
         send(153, b, f"op153 you pick up {weapons.title(u)} with {len(P)} attachments")
-        magazines[u] = i + 1, attachments.clip(u, P), 3 * attachments.clip(u, P)
+        magazines[u] = i + 1, attachments.clip(u, P) + BULLETS, 3 * attachments.clip(u, P)
         player_weapon[:] = [u, time.time() + 1.6, op437(AGENT, *magazines[u]), P]
         if p:
             ef.drop(old_one, p, pv)
@@ -911,9 +913,10 @@ def _session(conn, log, pu, h, S):
     kept = [None, 0, []]  # the next weapon of the mode, already in their game but out of sight: which, its index and its attachments
 
     def keep():
-        """the game takes a moment to put a weapon together, with the hands empty meanwhile: the next one goes ahead"""
+        """the game takes a moment to put a weapon together, with the hands empty meanwhile: the next one goes ahead.
+        Not the pistols: taken out from there, the game puts them away again and they have no bullets"""
         u = h.lives() and S.zones.arms_next(h.u)
-        if u and u != kept[0]:
+        if u and u != kept[0] and weapons.sheet(u)["group"] != "Pistol":
             P = attachments.fitted(u, attachments.selection()["loadout"], attachments.selection())
             kept[:] = u, carry_to(lambda k: k.weapon(u, equipment.SPARE, P, 8))(), P
 
@@ -926,7 +929,7 @@ def _session(conn, log, pu, h, S):
         else:
             i = carry_to(lambda k: k.weapon(u, slot_index, P))()
         kept[0] = None
-        bullets = (0, 0) if S.zones.claws(h.u, h.team) else (attachments.clip(u, P), attachments.reserve(u, P))
+        bullets = (0, 0) if S.zones.claws(h.u, h.team) else (attachments.clip(u, P) + BULLETS, attachments.reserve(u, P))
         magazines[u] = i, *bullets
         waiting.append((time.time() + (0 if ready_made else AMMO), lambda: send(437, op437(AGENT, i, *bullets), "op437 ammo")))
         waiting.sort(key=lambda x: x[0])
@@ -1323,6 +1326,7 @@ def _session(conn, log, pu, h, S):
                 if not ready:
                     show_own()
                     passive.wear(h.faction, AGENT)
+                    ENDLESS and send(17, attribute_of(ef.paint.put(LARGER)[0], BULLETS), f"op17 {BULLETS} bullets more")
                     SPEED > 1 and send(17, attribute_of(ef.paint.put(FASTER)[0], SPEED - 1), f"op17 speed x{SPEED:g}")
                     send(513, varint(AGENT) + varint(ef.paint.put(EMOJIS)[0]), "op513 emojis for the death screen")
                     i = uid_table()

@@ -34,7 +34,7 @@ With **Random map**, each match is on a different one, without loading the game 
 
 In **Play**, for matches on your own computer against bots. They are off until you choose them, and they count from the next match you start.
 
-- **Magazine → Never runs out:** it fills up by itself before you have to reload.
+- **Magazine → Never runs out:** it holds hundreds of bullets more and fills up by itself.
 - **Damage you take:** 75 %, 50 %, 25 % or none.
 - **Speed:** 1.25, 1.5 or 2 times faster.
 
@@ -108,6 +108,7 @@ To use your own sounds, put them in the folder `state/sounds` as 16-bit `.wav` f
 | What happens | What to do |
 |---|---|
 | The game closes while loading | Usually the graphics driver stopped responding; the launcher says so and tries again. Close other programs that use the graphics card, or lower the graphics settings |
+| Things without textures, or without sound | Files of your copy of the game are missing or cut short; the launcher says how many. Copy the whole folder again from where you keep it. If the launcher says nothing, it is something else: open an issue with a screenshot and your graphics card |
 | It stutters | The graphics memory is full. The launcher names the program that uses most of it |
 | "Something is already using the ports…" | Another server or the game is still open. Ports: 80, 443, 8080, 9443, 11000–11002, 11010 and 11020 |
 | "No server answers at…" | Wrong address, closed server, or a firewall on the other side |
