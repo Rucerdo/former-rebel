@@ -242,6 +242,7 @@ class Api:
             pictures=bool(self.assets.pictures),
             credit=voice.CREDIT,
             problem=self.assets.problem,
+            lacking=install.lacking(),
             version=self.version,
             leaving=self.leaving,
             career=career.summary(),

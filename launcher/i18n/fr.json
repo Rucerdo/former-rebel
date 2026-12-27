@@ -257,6 +257,7 @@
   "install.wait": "Attendez la fin de la tâche en cours.",
   "install.wrong_folder": "Le jeu n'est pas dans ce dossier : il doit contenir son programme, version.txt et le dossier « hunter ». Seule la dernière version convient.",
   "install.not_found": "Il n'a pas été trouvé automatiquement. Appuyez sur « Choisir le dossier ».",
+  "install.incomplete": "Ta copie du jeu n’est pas complète : {n} de ses fichiers manquent ou sont tronqués ({names}). Des éléments peuvent se retrouver sans textures ni son. Recopie tout le dossier du jeu depuis l’endroit où tu le conserves.",
   "install.not_the_game": "La dernière version du jeu n'est pas dans ce dossier (son programme, version.txt et hunter/sdf).",
   "install.components": "Installation des composants : {names}",
   "install.components_failed": "Impossible d'installer les composants. Y a-t-il une connexion à Internet ? {why}",

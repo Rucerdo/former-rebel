@@ -218,14 +218,10 @@ function play(place) {
 
   put($('.hero', place), character.picture, () => photo(character.picture, 1024));
   const dice = atRandom();
-  put($('.headline', place), [S.map, dice, S.mode, online, settings.server], () =>
+  put($('.headline', place), [S.map, dice, S.mode, online, settings.server, S.lacking], () =>
     online
       ? [h('h1', {}, t('play.online')), h('p', {}, someoneElses() ? t('play.will_join', { server: settings.server }) : t('play.how_to_join'))]
-      : [
-          h('h1', {}, mapName()),
-          h('p', {}, `${modeName()}. ${t(`mode.${S.mode}.about`)}`),
-          rules(S.mode) && h('p.own-mode', {}, ui.alpha(), t('mode.own_about')),
-        ],
+      : [h('h1', {}, mapName()), h('p', {}, modeName()), S.lacking && h('p.bad', { role: 'status' }, S.lacking)],
   );
   const card = (m) =>
     h('button.card', { ...pressed(!dice && m.id === S.map), onclick: () => ask('map', { map: m.id }) }, photo(m.picture, 600), h('b', {}, m.name));
@@ -281,7 +277,10 @@ function matchOptions(settings, set, off) {
       h('small', {}, t('unit.minutes', { n: m.minutes })),
     );
   return h('div.pair', {}, [
-    h('div.box', {}, ui.modeList(C.modes, mode)),
+    h('div.box', {}, [
+      ui.modeList(C.modes, mode),
+      h('p.about-mode', { role: 'status' }, t(`mode.${S.mode}.about`), rules(S.mode) && h('span', {}, ' ' + t('mode.own_about'))),
+    ]),
     h('div', {}, [
       h(
         'div.box.options',
@@ -716,7 +715,8 @@ function install(place) {
   if (!place.children.length) {
     place.append(h('section', { style: { display: 'grid' } }, h('div.p-install', {}, h('div.intro'), h('div.right'))));
   }
-  const { task, steps, ready, problem } = S;
+  const { task, steps, ready } = S;
+  const problem = S.problem || S.lacking;
   const found = steps[0].ok;
   const off = task.busy || opened();
   $('.p-install', place).classList.toggle('working', task.busy);

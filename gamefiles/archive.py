@@ -8,6 +8,7 @@ bit 6 = first 256 bytes of every page scrambled. Pages are 64 KB."""
 import functools
 import glob
 import os
+import re
 import struct
 import zlib
 from typing import NamedTuple
@@ -19,6 +20,8 @@ from gamefiles.oodle import Decompressor
 INDEX_START = 0x71156
 PAGE = 0x10000
 TEXTURE_HEADER = 152
+NEEDED = 2000  # packages from this one on are optional downloads: voices of each language and, from 4000, the largest textures
+SIZES = paths.data("packages.json")
 
 
 class Chunk(NamedTuple):
@@ -128,6 +131,26 @@ def package_file(number):
     return next(iter(glob.glob(f"{_folder()}sdf-?-{number:04d}*.sdfdata")), None)
 
 
+def note_sizes():
+    """Writes down how long each package has to be at least, as the index says"""
+    sizes = {}
+    for _, entry in entries():
+        for c in entry.chunks:
+            if c.package < NEEDED:
+                sizes[c.package] = max(sizes.get(c.package, 0), c.offset + (c.packed or c.size))
+    paths.save_json(SIZES, sizes)
+
+
+def incomplete():
+    """packages that are missing or shorter than they should. The game says nothing about them"""
+    have = {}
+    for f in os.scandir(_folder()):
+        m = re.fullmatch(r"sdf-\w-(\d{4})\.sdfdata", f.name)
+        if m:
+            have[int(m[1])] = f.stat().st_size
+    return sorted(int(n) for n, size in paths.load_json(SIZES, {}).items() if have.get(int(n), 0) < size)
+
+
 def texture_header(number):
     """DDS header number `number`, from the table at the end of the clear part of the index."""
     with open(os.path.join(paths.game(), paths.ARCHIVE_INDEX), "rb") as f:
@@ -174,3 +197,8 @@ class Archive:
 
     def read(self, name):
         return read_chunks(self.files[name].chunks)
+
+
+if __name__ == "__main__":
+    image.receive()
+    note_sizes()

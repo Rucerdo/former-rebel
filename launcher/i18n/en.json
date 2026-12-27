@@ -257,6 +257,7 @@
   "install.wait": "Wait for the current task to finish.",
   "install.wrong_folder": "The game is not in that folder: it has to contain its program, version.txt and the folder “hunter”. Only the last version works.",
   "install.not_found": "It was not found automatically. Press “Choose folder”.",
+  "install.incomplete": "Your copy of the game is not complete: {n} of its files are missing or cut short ({names}). That can leave things without textures or sound. Copy the whole folder of the game again from where you keep it.",
   "install.not_the_game": "The last version of the game is not in that folder (its program, version.txt and hunter/sdf).",
   "install.components": "Installing components: {names}",
   "install.components_failed": "The components could not be installed. Is there an internet connection? {why}",

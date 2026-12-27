@@ -15,6 +15,7 @@ import time
 import winreg
 
 import paths
+from gamefiles import archive
 from launcher import assets, build_client
 from launcher.i18n import t
 
@@ -36,6 +37,7 @@ CHANGES = (
 TABLES_VERSION = 6  # raise it when gamefiles/ writes something different: those of the previous version are made again
 TABLES_FILE = "tables_version.json"
 TABLES = (
+    ("gamefiles.archive", archive.SIZES, "install.reading_tables"),
     ("gamefiles.services", paths.data("services.json"), "install.reading_tables"),
     ("gamefiles.build_data", paths.data("texts.json"), "install.reading_tables"),
     ("gamefiles.messages", paths.data("entry_messages.json"), "install.reading_messages"),
@@ -301,6 +303,16 @@ def _run(module, program, tell):
         code = p.wait()
         errors.seek(0)
         return code, errors.read().decode(errors="replace").strip().split("\n")[-1]
+
+
+def lacking():
+    """what to tell whoever has a copy of the game with files missing, or an empty text"""
+    try:
+        L = archive.incomplete()
+    except OSError:
+        return ""
+    names = ", ".join(f"{n:04d}" for n in L[:4]) + (", …" if len(L) > 4 else "")
+    return t("install.incomplete", n=len(L), names=names) if L else ""
 
 
 def remove_pictures():

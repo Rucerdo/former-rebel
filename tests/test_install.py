@@ -49,3 +49,18 @@ with tempfile.TemporaryDirectory() as made, tempfile.TemporaryDirectory() as gam
     after = contents(game)
     assert {k: after[k] for k in before} == before
     assert not {k for k in after.keys() - before.keys() if ".orig" not in k}, after.keys()
+
+# a copy of the game without some of its files, or with one cut short: the game draws things without textures and does not say why
+from gamefiles import archive
+
+with tempfile.TemporaryDirectory() as folder:
+    archive.SIZES, archive._folder = os.path.join(folder, "packages.json"), lambda: folder
+    assert archive.incomplete() == [] and install.lacking() == ""  # nothing noted down yet
+    paths.save_json(archive.SIZES, {1: 10, 20: 5, 300: 7})
+    for name, size in (("sdf-A-0001.sdfdata", 10), ("sdf-B-0020.sdfdata", 4), ("something.txt", 9)):
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(bytes(size))
+    assert archive.incomplete() == [20, 300]
+    assert "0020, 0300" in install.lacking()
+    archive._folder = lambda: os.path.join(folder, "nowhere")
+    assert install.lacking() == ""

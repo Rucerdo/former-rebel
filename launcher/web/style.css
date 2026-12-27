@@ -619,6 +619,12 @@ input:disabled {
   margin-top: 12px;
   text-shadow: 0 1px 8px #000;
 }
+.p-play .headline .bad {
+  padding: 10px 14px;
+  font-size: 15px;
+  background: #2b0d12f2;
+  border-left: 4px solid var(--bad);
+}
 .p-play .headline h1 {
   text-shadow: 0 4px 40px #0009;
 }
@@ -769,6 +775,14 @@ input:disabled {
   text-transform: uppercase;
   color: #0b0d12;
   background: #ff9d3c;
+}
+.about-mode {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid #ffffff1a;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #d5dce7;
 }
 .own-mode {
   display: flex;
@@ -1786,7 +1800,23 @@ body.cut::after {
     display: none;
   }
   .p-play .modes button {
-    padding: 5px 10px;
+    padding: 3px 8px;
+  }
+  .p-play .modes b {
+    font-size: 14px;
+    line-height: 1.05;
+  }
+  .own-modes {
+    margin: 5px 0 3px;
+  }
+  .about-mode {
+    margin-top: 6px;
+    padding-top: 6px;
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  .about-mode span {
+    display: none;
   }
   .person .hero {
     height: calc(100% - 170px);
