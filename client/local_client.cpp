@@ -386,7 +386,28 @@ static void Used(int i) {
 }
 // The game gives a name to what happens to it, and one of them is that it leaves a match: why, the message it was reading (a number of the
 // game) and what was wrong with it. That goes to local_client.log, which stays on this PC.
+static void Clean(char* text) {
+    for (; *text; ++text)
+        if (*text < 32 || *text > 126) *text = '?';
+}
+// Its error screens go through the same place: the code that the player sees, and what the game says about it only to itself
+static void LogError(const CONTEXT* c) {
+    char code[16] = "", why[160] = "";
+    Read((void*)(c->Rsp + 0x68), code, sizeof code);  // a short text goes here; a long one, somewhere else
+    if (code[15]) code[0] = 0;
+    for (int n = sizeof why - 1; c->Rdi && n > 8 && !Read((void*)c->Rdi, why, n); n /= 2) why[0] = 0;
+    Clean(code);
+    Clean(why);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    char m[256];
+    _snprintf_s(m, sizeof m, _TRUNCATE, "%02d:%02d:%02d.%03d the game shows the error %s: %s", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
+                *code ? code : "?", why);
+    Log(m);
+    LogStack("  asked by", 0);
+}
 static void LogEnd(const CONTEXT* c, const char* name) {
+    if (strstr(name, "OnCriticalError.01")) return LogError(c);
     bool cut = strstr(name, "networkconnection.disconnect.01") != nullptr;
     if (!cut && !strstr(name, "disconnect_from_game_server.01")) return;
     char why[96] = "", detail[160] = "";
@@ -394,10 +415,8 @@ static void LogEnd(const CONTEXT* c, const char* name) {
         // the text may be at the end of what can be read: then, less of it
         for (int n = sizeof why - 1; n > 8 && !Read((void*)c->R15, why, n); n /= 2) why[0] = 0;
         for (int n = sizeof detail - 1; n > 8 && !Read((void*)c->Rsi, detail, n); n /= 2) detail[0] = 0;
-        for (char* x = why; *x; ++x)
-            if (*x < 32 || *x > 126) *x = '?';
-        for (char* x = detail; *x; ++x)
-            if (*x < 32 || *x > 126) *x = '?';
+        Clean(why);
+        Clean(detail);
     }
     SYSTEMTIME t;
     GetLocalTime(&t);
